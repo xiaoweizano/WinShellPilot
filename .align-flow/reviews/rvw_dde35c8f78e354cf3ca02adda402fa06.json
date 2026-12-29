@@ -8,22 +8,315 @@
   },
   "artifact_key": "mvp-shell",
   "tier": "HEAVY",
-  "cycle": 1,
+  "cycle": 2,
   "status": "reviewing",
   "source_record": {
-    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\source-manifest.json",
-    "manifest_sha256": "681ff5746c8820ff666e81285d288512d3062fab63d7caef3962d90b12b2919a",
+    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\2\\source-manifest.json",
+    "manifest_sha256": "5cf060a7a158317d604881ce20015a69abc7f9be27309392ea114c089d031f23",
     "record_kind": "source-manifest",
-    "prepared_cycle": 1
+    "prepared_cycle": 2
   },
   "workflow_runs": {
-    "knowledge_run_id": "run_861e0972cbd64968a0432fb55beedfdc",
-    "output_run_id": "run_684cf3d523f749bdac5c6af9402fdfb8"
+    "knowledge_run_id": "run_10d43a561cd5465f8bec88b100050caa",
+    "output_run_id": "run_c7c8b2bd67034bbdabee75cbb002ef8c"
   },
   "question_index": [],
-  "rulings": [],
+  "rulings": [
+    {
+      "finding_id": "A-1",
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "设置页的「清空历史」现在按材料实施是一键永久删除全部历史：没有任何确认步骤，没有验收场景，清的还是核心层的命令历史库而依赖声明里没有核心执行层。要不要加二次确认？"
+    },
+    {
+      "finding_id": "A-2",
+      "finding_ids": [
+        "A-2"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "知识里写「AI key 用 DPAPI 加密存本地，不进 UI 层内存」，而本批设置页与引导的第一入口就是 key 输入框——用户填 key 时明文必然短暂经过界面层，字面承诺无法成立。这条安全条款按字面保留，还是改成可执行口径？"
+    },
+    {
+      "finding_id": "I-5",
+      "finding_ids": [
+        "I-5"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "产品定位是「给别人用的产品」，但小白用户最终拿到的安装产物是什么形态没有任何决定：知识里只写了「双击即用是硬要求」和仓库与提交身份，干净机器首次启动的验收没有可依赖的前置。"
+    },
+    {
+      "finding_id": "S-5",
+      "finding_ids": [
+        "S-5"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "智能提示的数据源在术语与架构决定里都写明三路（本地命令签名库、常用外部工具、用户历史），当前改动只落地了签名库且未写取舍。本批补齐另两路，还是明示第一版只做签名库？"
+    }
+  ],
   "accepted_risks": [],
   "last_result": null,
-  "ledger": [],
-  "ledger_folded_cycles": []
+  "ledger": [
+    {
+      "topic_id": "T1",
+      "title": "清空历史：无确认、无验收、依赖未声明",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T2",
+      "title": "key 不进 UI 内存与 key 输入框矛盾",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-2"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T3",
+      "title": "安装与分发形式没有着落",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T4",
+      "title": "智能提示数据源只落了签名库",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T5",
+      "title": "设置数据存储无归属",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T6",
+      "title": "未识别命令的默认分级未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T7",
+      "title": "key 无效时不回落本地速查库",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-4"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T8",
+      "title": "分层诊断路由无条文与任务",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T9",
+      "title": "中止执行无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T10",
+      "title": "签名查询执行与编码归属未写明",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-5"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T11",
+      "title": "pwsh 探测到但启动失败无回退",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T12",
+      "title": "会话状态捕获机制未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T13",
+      "title": "手输命令执行路径无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T14",
+      "title": "二次确认弹窗后果文案来源未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-10"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T15",
+      "title": "「默认接入」与 BYOK 自配 key 的说法冲突",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T16",
+      "title": "自填 base URL 无 key 外发警告",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-9"
+      ],
+      "note": "另开新意图：base URL 输入处明示「保存后 key 将发送至该地址」，并对非 https 地址给出提示"
+    },
+    {
+      "topic_id": "T17",
+      "title": "「已中止」未说明可能已部分执行",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-4"
+      ],
+      "note": "另开新意图：「已中止」标注补充「命令可能已部分执行」的提示与结果检查引导"
+    }
+  ],
+  "ledger_folded_cycles": [
+    1
+  ],
+  "cycle_history": [
+    {
+      "cycle": 1,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\source-manifest.json",
+        "manifest_sha256": "681ff5746c8820ff666e81285d288512d3062fab63d7caef3962d90b12b2919a",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 1
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "A-1",
+          "finding_ids": [
+            "A-1",
+            "I-3",
+            "S-4"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "设置页的「清空历史」现在按材料实施是一键永久删除全部历史：没有任何确认步骤，没有验收场景，清的还是核心层的命令历史库而依赖声明里没有核心执行层。要不要加二次确认？"
+        },
+        {
+          "number": 2,
+          "finding_id": "A-2",
+          "finding_ids": [
+            "A-2"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "知识里写「AI key 用 DPAPI 加密存本地，不进 UI 层内存」，而本批设置页与引导的第一入口就是 key 输入框——用户填 key 时明文必然短暂经过界面层，字面承诺无法成立。这条安全条款按字面保留，还是改成可执行口径？"
+        },
+        {
+          "number": 3,
+          "finding_id": "I-5",
+          "finding_ids": [
+            "I-5"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "产品定位是「给别人用的产品」，但小白用户最终拿到的安装产物是什么形态没有任何决定：知识里只写了「双击即用是硬要求」和仓库与提交身份，干净机器首次启动的验收没有可依赖的前置。"
+        },
+        {
+          "number": 4,
+          "finding_id": "S-5",
+          "finding_ids": [
+            "S-5"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "智能提示的数据源在术语与架构决定里都写明三路（本地命令签名库、常用外部工具、用户历史），当前改动只落地了签名库且未写取舍。本批补齐另两路，还是明示第一版只做签名库？"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_861e0972cbd64968a0432fb55beedfdc",
+        "output_run_id": "run_684cf3d523f749bdac5c6af9402fdfb8"
+      },
+      "reason": "source-or-protocol-changed"
+    }
+  ]
 }

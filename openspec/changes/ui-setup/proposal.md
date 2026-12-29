@@ -1,7 +1,7 @@
 知识基线：docs/knowledge/product.md docs/knowledge/architecture.md
 意图批次：mvp-shell
 意图 issue：#1
-依赖 change：core-ai core-engine
+依赖 change：core-ai core-engine ui-main
 
 ## Why
 

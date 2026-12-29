@@ -20,6 +20,7 @@
 - provider 预设列表：DeepSeek、OpenAI 兼容（自定义 base URL）、Claude；「OpenAI 兼容」覆盖 Kimi/通义等。
 - 连通测试调核心的最小对话请求，失败时按错误类别映射指引（key 无效 / 网络不通 / 代理不通）。
 - 设置数据经核心存储（非 key 部分明文 JSON，key 部分走加密路径）。
+- 安装程序打包：工具链实现期从候选（Inno Setup / NSIS / WiX）选型，取舍看维护成本与中文安装界面支持；安装内容为应用本体与桌面快捷方式；卸载经系统控制面板移除全部安装文件（用户数据保留），与 proposal 打包条目、tasks 3.1 与 [S5] 安装验收对齐。
 
 ## Risks / Trade-offs
 
