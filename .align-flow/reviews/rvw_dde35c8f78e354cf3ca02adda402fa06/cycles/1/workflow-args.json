@@ -1,0 +1,167 @@
+{
+  "project_id": "pd57081f20d1a38431025",
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 1,
+  "round": "discovery",
+  "declared_tier": "HEAVY",
+  "repo_root": "F:\\person\\win-powershell.feat-issue-1",
+  "cycle_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1",
+  "output_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\final",
+  "skill_dir": "C:\\Users\\OFFICE\\.wink-studio\\builtin\\releases\\studio-workflow\\5-47fd4ee046ce\\content\\skills\\align-flow\\engine",
+  "align_flow_skill_dir": "C:\\Users\\OFFICE\\.wink-studio\\builtin\\releases\\studio-workflow\\5-47fd4ee046ce\\content\\skills\\align-flow",
+  "claude_companion_dir": "C:\\Users\\OFFICE\\.wink-studio\\builtin\\releases\\studio-workflow\\5-47fd4ee046ce\\content\\skills\\claude-companion",
+  "bundle_manifest": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\source-manifest.json",
+  "bundle_manifest_sha256": "681ff5746c8820ff666e81285d288512d3062fab63d7caef3962d90b12b2919a",
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "d70863142165ca8221bdb797770bb13223227a429a1b033374ad667c6c4ae38b",
+    "tasks_sha256": "555a3164f4a676c5f653b877c9c9229bbadbfb49872c97612fa3d65d30f6d3a0",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "1b0dc9f4c902d924265bc08675c95d7767ad67a6a3cc1c4f877fc6b917fef34b"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "6e1ccfc0c57dd75aecc396e8a4577765856543e31c66a7d9d63f024c00648dc6"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "cf5a0c9d80f3f1c7ac0810c5ad51663f58fd2c66a4a99742f87fc3883ad4c2e6"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "5fbd15ed1839ea562da277f770308754e9a1451be86ff63f624b73a57b14405e"
+        }
+      ]
+    }
+  },
+  "external_claude_enabled": false,
+  "adversarial": "auto",
+  "context_path": "F:\\person\\win-powershell.feat-issue-1\\CONTEXT.md",
+  "prior_decisions": [],
+  "accepted_risks": [],
+  "review_mode": "full",
+  "delta_dir": null,
+  "baseline_cycle": null,
+  "ledger": [],
+  "trend": [],
+  "k_focus_mode": "diff",
+  "k_focus_reason": "本批 K 相对 origin/main（取自origin/HEAD（没有 dev 分支））的 merge-base（7b3533bebc21）的改动",
+  "k_focus_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\k-focus",
+  "k_unchanged": false,
+  "skip_intent_reviewer": false,
+  "user_material": {
+    "path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\user-material\\material.md",
+    "record": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\user-material\\material.json",
+    "changes": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\user-material\\changes.diff",
+    "needs_review": true
+  },
+  "structure_judgement_required": true,
+  "tracks": [
+    {
+      "track": "K",
+      "shape": "knowledge",
+      "run_id": "run_861e0972cbd64968a0432fb55beedfdc",
+      "run_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\runs\\run_861e0972cbd64968a0432fb55beedfdc",
+      "corpus_list": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\runs\\run_861e0972cbd64968a0432fb55beedfdc\\corpus-files.txt",
+      "file_count": 2,
+      "baseline_count": 0
+    },
+    {
+      "track": "O",
+      "shape": "openspec",
+      "run_id": "run_684cf3d523f749bdac5c6af9402fdfb8",
+      "run_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\runs\\run_684cf3d523f749bdac5c6af9402fdfb8",
+      "corpus_list": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\runs\\run_684cf3d523f749bdac5c6af9402fdfb8\\corpus-files.txt",
+      "file_count": 27,
+      "baseline_count": 2
+    }
+  ],
+  "intent_batch": "mvp-shell",
+  "members": [
+    {
+      "name": "core-ai",
+      "kind": "change"
+    },
+    {
+      "name": "core-engine",
+      "kind": "change"
+    },
+    {
+      "name": "ui-main",
+      "kind": "change"
+    },
+    {
+      "name": "ui-setup",
+      "kind": "change"
+    },
+    {
+      "name": "qa",
+      "kind": "qa"
+    }
+  ],
+  "scenario_hints": [],
+  "verification_summary": {
+    "counts": {
+      "基础回归": 11,
+      "专项回归": 17,
+      "本次验证": 0,
+      "未标注": 5
+    },
+    "baseline": [
+      "core-ai [S1]（openspec/changes/core-ai/specs/ai-gateway/spec.md）",
+      "core-ai [S6]（openspec/changes/core-ai/specs/command-assistance/spec.md）",
+      "core-ai [S7]（openspec/changes/core-ai/specs/local-knowledge/spec.md）",
+      "core-engine [S1]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S2]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S3]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S4]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S9]（openspec/changes/core-engine/specs/safety-gate/spec.md）",
+      "core-engine [S6]（openspec/changes/core-engine/specs/safety-gate/spec.md）",
+      "core-engine [S7]（openspec/changes/core-engine/specs/safety-gate/spec.md）",
+      "core-engine [S8]（openspec/changes/core-engine/specs/safety-gate/spec.md）"
+    ],
+    "issues": [],
+    "error": null
+  },
+  "issue_materials": {
+    "carrier": "ko",
+    "requested": [
+      1
+    ],
+    "comment_issues": [],
+    "snapshot_dir": null,
+    "files": {},
+    "fingerprint": null,
+    "unread": [
+      {
+        "issues": [
+          1
+        ],
+        "reason": "读取 issue #1 失败：HTTP 403: 403 Forbidden (https://api.github.com/graphql)"
+      }
+    ],
+    "report_lines": [
+      "## 材料",
+      "",
+      "- issue #1 没读到：读取 issue #1 失败：HTTP 403: 403 Forbidden (https://api.github.com/graphql)；这次只评本地 K/O。"
+    ],
+    "acceptance_gaps": []
+  },
+  "preflight_signature": "94cc1c9d45b2004517652f3b601224a675ee607c4428cb4cfa0b4304e04b01f5"
+}

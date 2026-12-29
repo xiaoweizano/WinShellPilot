@@ -1,0 +1,257 @@
+{
+  "structure": {
+    "level": "none",
+    "reason": "六类状态与规则（会话状态、风险分级、key 存储、命令历史、provider 抽象、标签生命周期）的归属决定均已写下且各有唯一维护者，本批的麻烦（设置数据无归属、诊断路由无承载、清空历史跨成员依赖未声明）都是「决定已定但 spec/tasks/依赖声明未承载」的补全缺口，补齐条文与任务即消除，换掉任何一条决定都不消除。考虑过的换法均不成立：弃 C1（每命令独立启动）改长驻进程虽能消除会话状态捕获负担，但 K 已记录弃选理由（长驻进程的提示符解析、输出边界、GBK 处理脆弱），只是用新负担换旧负担；把设置、历史并成统一存储中心也会打散 K 已定的按数据类分属与五组件单一维护者结构，收益不抵改动。建议沿用现有结构。"
+  },
+  "items": [
+    {
+      "finding_ids": ["A-1", "I-3", "S-4"],
+      "title": "清空历史：无确认、无验收、依赖未声明",
+      "zone": "question",
+      "priority": "P1",
+      "question": "设置页的「清空历史」现在按材料实施是一键永久删除全部历史：没有任何确认步骤，没有验收场景，清的还是核心层的命令历史库而依赖声明里没有核心执行层。要不要加二次确认？",
+      "options": [
+        {
+          "label": "加二次确认（推荐）",
+          "effect": "点击后先弹确认框，写明只清命令历史、不可恢复，确认后才清空；同时给清空历史补验收场景、给任务补验证标注、依赖行补 core-engine。"
+        },
+        {
+          "label": "加二次确认并要求输入确认词",
+          "effect": "更强的防误点拦截，但小白用户多一步输入、交互变重；验收与依赖同第一项。"
+        },
+        {
+          "label": "不加确认，保留一键清空",
+          "effect": "误点即丢全部历史且不可恢复；验收场景与依赖声明仍需补齐。"
+        }
+      ],
+      "recommendation": "选第一项：产品对「关闭含执行中任务的标签」都设了确认弹窗，清空全部历史却一键直达；加一次确认成本低，与「高危必须二次确认」的产品底线一致。",
+      "why_user_must_decide": "这是不可恢复的删除操作，不受命令安全闸门保护，属产品自带的危险操作；加不加确认改变设置页交互与用户数据风险，是产品取舍，材料里没有任何原文能替用户定。"
+    },
+    {
+      "finding_ids": ["A-2"],
+      "zone": "question",
+      "priority": "P1",
+      "question": "知识里写「AI key 用 DPAPI 加密存本地，不进 UI 层内存」，而本批设置页与引导的第一入口就是 key 输入框——用户填 key 时明文必然短暂经过界面层，字面承诺无法成立。这条安全条款按字面保留，还是改成可执行口径？",
+      "options": [
+        {
+          "label": "改成可执行口径（推荐）",
+          "effect": "改为「key 不在界面层长期驻留或缓存，输入后立即交核心加密保存，界面不保存副本」；输入框照常，条款可执行、可验收。"
+        },
+        {
+          "label": "维持字面承诺",
+          "effect": "key 输入必须绕开界面层内存，需要另设计输入路径（例如由核心进程直接接收），实现复杂、引导体验明显受损。"
+        }
+      ],
+      "recommendation": "选第一项：两种写法都保住「DPAPI 加密、明文不落盘」的实际安全目标；字面承诺在任何带输入框的界面下都无法成立，不改口径实现者只能无视承诺或做出绕不开的设计。",
+      "why_user_must_decide": "这是放宽一条知识层安全承诺的字面表述，原话在 docs/knowledge/architecture.md；安全条款怎么写、按什么口径验收，须由用户拍板。"
+    },
+    {
+      "finding_ids": ["I-5"],
+      "zone": "question",
+      "priority": "P1",
+      "question": "产品定位是「给别人用的产品」，但小白用户最终拿到的安装产物是什么形态没有任何决定：知识里只写了「双击即用是硬要求」和仓库与提交身份，干净机器首次启动的验收没有可依赖的前置。",
+      "options": [
+        {
+          "label": "安装程序（向导安装 + 桌面快捷方式）（推荐）",
+          "effect": "与「安装后首次双击启动应用」及干净机器首启验收直接对齐；需要引入打包工具链，本批增加打包工作量。"
+        },
+        {
+          "label": "免安装压缩包（解压后双击）",
+          "effect": "打包最简单；但小白要先会解压，与「双击即用」差一步，验收的触发描述要改写。"
+        },
+        {
+          "label": "本批先不定，按开发机运行交付",
+          "effect": "「给别人用」与干净机器验收悬空，留给后续批次；引导与首启验收无法在干净环境走查。"
+        }
+      ],
+      "recommendation": "选第一项：目标用户不懂命令行，安装向导加桌面快捷方式最贴近「双击即用」硬要求，干净机器验收也照此执行。",
+      "why_user_must_decide": "产物形态决定打包工具链、交付方式与真机验收怎么跑，是交付范围的选择；知识里只有原则没有形态，须用户定。"
+    },
+    {
+      "finding_ids": ["S-5"],
+      "zone": "question",
+      "priority": "P1",
+      "question": "智能提示的数据源在术语与架构决定里都写明三路（本地命令签名库、常用外部工具、用户历史），当前改动只落地了签名库且未写取舍。本批补齐另两路，还是明示第一版只做签名库？",
+      "options": [
+        {
+          "label": "本批补齐另两路（推荐）",
+          "effect": "用户历史候选复用本批已有的历史库，常用外部工具是一张静态命令表，成本低；补 requirement 与任务后与术语、架构决定一致。"
+        },
+        {
+          "label": "第一版只做签名库，明示取舍",
+          "effect": "在材料与知识里写明外部工具与用户历史列为后续，术语承诺同步收窄；输入 git 或曾执行过的命令时没有候选，用户可感知缩水。"
+        }
+      ],
+      "recommendation": "选第一项：两路实现成本都不高；静默缩水会让提示覆盖明显小于「毫秒级、离线可用」的承诺，补齐比事后改术语便宜。",
+      "why_user_must_decide": "CONTEXT.md 术语与架构决定 D1 都承诺三路数据源，缩水是交付范围变化；补齐还是明示降级改变本批范围，须用户确认。"
+    },
+    {
+      "finding_ids": ["S-1"],
+      "zone": "recommended",
+      "priority": "P0",
+      "basis": {
+        "source": "openspec/changes/ui-setup/design.md",
+        "quote": "设置数据经核心存储（非 key 部分明文 JSON，key 部分走加密路径）。"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-ai/specs/ai-gateway/spec.md", "openspec/changes/core-ai/tasks.md"],
+        "change": "ai-gateway spec 增加「设置数据存储」requirement 与场景：provider、模型名、代理等非 key 设置以明文 JSON 经核心存储、保存后可读回，「已完成引导」标记一并纳入该存储（引导「再次启动不再出现引导」才有落点）；tasks 在 AI 网关节增加设置与引导标记读写的任务并补验证标注。ui-setup 依赖行已声明 core-ai，无需改。"
+      }
+    },
+    {
+      "finding_ids": ["A-3"],
+      "zone": "recommended",
+      "priority": "P1",
+      "basis": {
+        "source": "docs/knowledge/product.md",
+        "quote": "任何命令（AI 生成或用户输入）都不静默自动执行；高危命令必须二次确认。这条是跨变更不变量。"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-engine/specs/safety-gate/spec.md", "openspec/changes/core-engine/tasks.md"],
+        "change": "safety-gate spec 的风险分级 requirement 补 fail-safe 默认并加场景：无规则命中的命令（含分号、管道串联的复合命令）一律不低于「需确认」，复合命令按组成部分取最高风险；增加「不在已列类别的危险命令默认进入待确认」验收场景。任务表的风险分级条目补写该规则。"
+      }
+    },
+    {
+      "finding_ids": ["A-4"],
+      "zone": "recommended",
+      "priority": "P1",
+      "basis": {
+        "source": "docs/knowledge/product.md",
+        "quote": "没有 AI（未配 key、断网）时产品仍可正常执行命令、用智能命令提示、搜本地速查库；AI 是增强不是前提。"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-ai/proposal.md", "openspec/changes/core-ai/design.md"],
+        "change": "回落触发条件由「AI 不可达或未配 key」扩为「AI 不可用（未配 key、断网、认证失败、配额不足）」，中文需求照常自动回落本地速查库；ui-setup 的「key 无效，去设置」提示保留不冲突（其降级标注 spec 本就写「未配置 key 或 AI 不可用」，core-ai 对齐该口径即可）。"
+      }
+    },
+    {
+      "finding_ids": ["S-2"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "docs/knowledge/architecture.md",
+        "quote": "常见错（拼写、权限、编码、路径）本地规则可秒级给出且离线可用；疑难错才带上下文问 AI。"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-ai/specs/command-assistance/spec.md", "openspec/changes/core-ai/tasks.md"],
+        "change": "command-assistance（或 local-knowledge）spec 增加诊断路由 requirement 与场景：本地规则命中时直接返回且不调用 AI，未命中才回落 AI 诊断；tasks 增加诊断路由任务，明确错误诊断与本地规则库两条既有任务的先后归属。"
+      }
+    },
+    {
+      "finding_ids": ["S-3"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "openspec/changes/core-engine/design.md",
+        "quote": "可靠执行：实时输出流、退出码、可中止"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-engine/specs/command-execution/spec.md", "openspec/changes/core-engine/tasks.md", "openspec/changes/ui-main/specs/main-window/spec.md"],
+        "change": "command-execution spec 增加「中止执行」requirement 与场景（执行中点停止 → 进程结束、后续输出停止、状态标注已中止），执行任务的验证指向该场景；main-window spec 补停止入口与已中止标注的场景（或并入确认执行场景的 THEN）。"
+      }
+    },
+    {
+      "finding_ids": ["A-5"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "docs/knowledge/product.md",
+        "quote": "5.1 在中文系统输出 GBK 编码，必须做编码适配（这是目标用户环境绕不开的现实，列为设计要点）。"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-ai/design.md", "openspec/changes/core-ai/proposal.md"],
+        "change": "design 的签名查询条写明执行路径：复用 core-engine 执行内核跑 Get-Command/Get-Help（或自备同等编码适配），保证中文 5.1 环境下签名查询输出不乱码；proposal 的依赖清单补列所选项（执行内核入口）。"
+      }
+    },
+    {
+      "finding_ids": ["A-6"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "openspec/changes/core-engine/specs/command-execution/spec.md",
+        "quote": "系统 SHALL 优先使用 pwsh 7，检测不到时回退 Windows PowerShell 5.1，并报告实际使用的版本。"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-engine/design.md", "openspec/changes/core-engine/specs/command-execution/spec.md"],
+        "change": "版本策略补一条：PATH 中找到 pwsh 但启动失败时，回退 Windows PowerShell 5.1 并如实报告实际版本；版本选择场景增加「探测到但执行失败」分支。"
+      }
+    },
+    {
+      "finding_ids": ["A-7"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "openspec/changes/core-engine/specs/command-execution/spec.md",
+        "quote": "系统 SHALL 在会话内保持工作目录与环境变量，后续命令在最近一次切换目录之后的位置执行。"
+      },
+      "revision": {
+        "file": ["openspec/changes/core-engine/design.md", "openspec/changes/core-engine/specs/command-execution/spec.md"],
+        "change": "design 写明 C1 下会话状态的捕获机制（如每条命令执行后查询当前目录与环境变量差量并更新会话状态）与覆盖不到的命令形式边界；会话状态场景补环境变量保持的验收（现有场景只验目录）。"
+      }
+    },
+    {
+      "finding_ids": ["A-8"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "docs/knowledge/product.md",
+        "quote": "任何命令（AI 生成或用户输入）都不静默自动执行；高危命令必须二次确认。这条是跨变更不变量。"
+      },
+      "revision": {
+        "file": ["openspec/changes/ui-main/specs/main-window/spec.md", "openspec/changes/ui-main/proposal.md"],
+        "change": "main-window spec 补「直接输入命令执行」requirement 与场景（回车后直接执行、与 AI 生成同走安全闸门、危险命令红色二次确认）；用户旅程的输入步骤补「按 Enter 直接执行」分支。"
+      }
+    },
+    {
+      "finding_ids": ["A-10"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "openspec/changes/core-ai/design.md",
+        "quote": "风险标签最终以安全闸门分级为准，模型标签仅作展示参考。"
+      },
+      "revision": {
+        "file": ["openspec/changes/ui-main/proposal.md", "openspec/changes/core-ai/design.md"],
+        "change": "写明二次确认弹窗的后果文案由本地安全闸门按分级类别模板生成，不使用模型生成的解释；同时写明模型风险标签与闸门分级不一致时，卡片展示以闸门分级为准。"
+      }
+    },
+    {
+      "finding_ids": ["I-1"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "docs/knowledge/product.md",
+        "quote": "key 由用户自配，本地加密存储，产品方不托管模型。"
+      },
+      "fix": {
+        "file": "docs/knowledge/product.md",
+        "quote": "默认接入国内可用的 AI 服务（如 DeepSeek 等 OpenAI 兼容接口），可自定义",
+        "replacement": "默认支持接入国内可用的 AI 服务（如 DeepSeek 等 OpenAI 兼容接口，预设参数模板），key 由用户自配，可自定义"
+      }
+    },
+    {
+      "finding_ids": ["A-9"],
+      "zone": "out_of_scope",
+      "priority": "P2",
+      "destination": "另开新意图：base URL 输入处明示「保存后 key 将发送至该地址」，并对非 https 地址给出提示"
+    },
+    {
+      "finding_ids": ["I-4"],
+      "zone": "out_of_scope",
+      "priority": "P2",
+      "destination": "另开新意图：「已中止」标注补充「命令可能已部分执行」的提示与结果检查引导"
+    },
+    {
+      "finding_ids": ["I-2"],
+      "zone": "detail",
+      "priority": "P3"
+    },
+    {
+      "finding_ids": ["I-6"],
+      "zone": "detail",
+      "priority": "P3"
+    }
+  ],
+  "caused_by_last_revision": [],
+  "acceptance": []
+}

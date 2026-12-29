@@ -1,0 +1,622 @@
+{
+  "schema_version": 3,
+  "record_kind": "source-manifest",
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 1,
+  "tier": "HEAVY",
+  "output_kind": "openspec",
+  "repo_root": "F:\\person\\win-powershell.feat-issue-1",
+  "expected_members": [
+    "core-ai",
+    "core-engine",
+    "qa",
+    "ui-main",
+    "ui-setup"
+  ],
+  "knowledge": [
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\docs\\knowledge\\architecture.md",
+      "source_relative": "docs/knowledge/architecture.md",
+      "member": "knowledge",
+      "artifact_kind": "knowledge",
+      "sha256": "74a9237679fac62e8964221f53e568b1696f6cdac1ffb23e4be7cacdab5f8465",
+      "bytes": 4351
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\docs\\knowledge\\product.md",
+      "source_relative": "docs/knowledge/product.md",
+      "member": "knowledge",
+      "artifact_kind": "knowledge",
+      "sha256": "ec912f380d02ead9d118f11d252adcba3fee7932dc94bedc332ea3f13bdbccb2",
+      "bytes": 3589
+    }
+  ],
+  "output": [
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\docs\\qa\\mvp-shell.md",
+      "source_relative": "docs/qa/mvp-shell.md",
+      "member": "qa",
+      "artifact_kind": "artifact",
+      "sha256": "c40607529edbc7c7fa6a5f5e16fd748b8afc9e4e9ce79c8f06feda60c078a475",
+      "bytes": 2184
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\.openspec.yaml",
+      "source_relative": "openspec/changes/core-ai/.openspec.yaml",
+      "member": "core-ai",
+      "artifact_kind": "change_metadata",
+      "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903",
+      "bytes": 40
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\design.md",
+      "source_relative": "openspec/changes/core-ai/design.md",
+      "member": "core-ai",
+      "artifact_kind": "design",
+      "sha256": "7491ce051060eb1f77c2f02a94cecd5929b815fdd70facc765855726947728ec",
+      "bytes": 2568
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\proposal.md",
+      "source_relative": "openspec/changes/core-ai/proposal.md",
+      "member": "core-ai",
+      "artifact_kind": "proposal",
+      "sha256": "d0d66cfc4bf2904c1d5eeca450ad1cb0853499f3644060e4c319431b7086500b",
+      "bytes": 1906
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\specs\\ai-gateway\\spec.md",
+      "source_relative": "openspec/changes/core-ai/specs/ai-gateway/spec.md",
+      "member": "core-ai",
+      "artifact_kind": "spec",
+      "sha256": "17d81d70717b88d8d3ba42b5ce1eff8445b9b1566ff27a9e7d5c3479dd1d96a9",
+      "bytes": 1226
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\specs\\command-assistance\\spec.md",
+      "source_relative": "openspec/changes/core-ai/specs/command-assistance/spec.md",
+      "member": "core-ai",
+      "artifact_kind": "spec",
+      "sha256": "7ef0c4353c295c293e0841ce568eeeba313422c7b0d11759602942d79abd1094",
+      "bytes": 1381
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\specs\\local-knowledge\\spec.md",
+      "source_relative": "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+      "member": "core-ai",
+      "artifact_kind": "spec",
+      "sha256": "3f97e54a3b721e138cdb4e0ecba6bc4edd840d2549383fb059f8df35af6e00d0",
+      "bytes": 1383
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+      "source_relative": "openspec/changes/core-ai/tasks.md",
+      "member": "core-ai",
+      "artifact_kind": "tasks",
+      "sha256": "1b0dc9f4c902d924265bc08675c95d7767ad67a6a3cc1c4f877fc6b917fef34b",
+      "bytes": 862
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\.openspec.yaml",
+      "source_relative": "openspec/changes/core-engine/.openspec.yaml",
+      "member": "core-engine",
+      "artifact_kind": "change_metadata",
+      "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903",
+      "bytes": 40
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\design.md",
+      "source_relative": "openspec/changes/core-engine/design.md",
+      "member": "core-engine",
+      "artifact_kind": "design",
+      "sha256": "cb46bb6ae21da9b4540610ed280f6a6452af088a9652b2127b3d5df162b9493b",
+      "bytes": 2412
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\proposal.md",
+      "source_relative": "openspec/changes/core-engine/proposal.md",
+      "member": "core-engine",
+      "artifact_kind": "proposal",
+      "sha256": "ee65f3af5e00f7eeff5bdbac44bc8e67f6221425a574e42e9000e8e16f679b1f",
+      "bytes": 1632
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\specs\\command-execution\\spec.md",
+      "source_relative": "openspec/changes/core-engine/specs/command-execution/spec.md",
+      "member": "core-engine",
+      "artifact_kind": "spec",
+      "sha256": "1fd017be60c71d8692917db5fdaaab1a4db439e7b286bddac8377787dde5e0f3",
+      "bytes": 1943
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\specs\\safety-gate\\spec.md",
+      "source_relative": "openspec/changes/core-engine/specs/safety-gate/spec.md",
+      "member": "core-engine",
+      "artifact_kind": "spec",
+      "sha256": "3ce058d0134f68170d386821e107ee3b1d5c87f7369a649aa5b584eb3b08697f",
+      "bytes": 1436
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+      "source_relative": "openspec/changes/core-engine/tasks.md",
+      "member": "core-engine",
+      "artifact_kind": "tasks",
+      "sha256": "6e1ccfc0c57dd75aecc396e8a4577765856543e31c66a7d9d63f024c00648dc6",
+      "bytes": 700
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\.openspec.yaml",
+      "source_relative": "openspec/changes/ui-main/.openspec.yaml",
+      "member": "ui-main",
+      "artifact_kind": "change_metadata",
+      "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903",
+      "bytes": 40
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\design.md",
+      "source_relative": "openspec/changes/ui-main/design.md",
+      "member": "ui-main",
+      "artifact_kind": "design",
+      "sha256": "70a2169c0320fbe1c5a34b9a73a86b9ff603b5e29879d8d15e4a70de65588b40",
+      "bytes": 1928
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\proposal.md",
+      "source_relative": "openspec/changes/ui-main/proposal.md",
+      "member": "ui-main",
+      "artifact_kind": "proposal",
+      "sha256": "a4c42bfe52dd5c284b36666bab174b5b53e75fc2a982f05aea125329ab9481ce",
+      "bytes": 2911
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\specs\\main-window\\spec.md",
+      "source_relative": "openspec/changes/ui-main/specs/main-window/spec.md",
+      "member": "ui-main",
+      "artifact_kind": "spec",
+      "sha256": "6e78a532d65afa81a510767014e15bbe190fbe59c2032f2693fccf2b70a42351",
+      "bytes": 2134
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\specs\\multi-tab\\spec.md",
+      "source_relative": "openspec/changes/ui-main/specs/multi-tab/spec.md",
+      "member": "ui-main",
+      "artifact_kind": "spec",
+      "sha256": "fcfed8ce9fc36e52c858c7c0ebd4a3d2e3e76eecc5c77798b4b56e8610f10ff8",
+      "bytes": 730
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+      "source_relative": "openspec/changes/ui-main/tasks.md",
+      "member": "ui-main",
+      "artifact_kind": "tasks",
+      "sha256": "cf5a0c9d80f3f1c7ac0810c5ad51663f58fd2c66a4a99742f87fc3883ad4c2e6",
+      "bytes": 843
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\.openspec.yaml",
+      "source_relative": "openspec/changes/ui-setup/.openspec.yaml",
+      "member": "ui-setup",
+      "artifact_kind": "change_metadata",
+      "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903",
+      "bytes": 40
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\design.md",
+      "source_relative": "openspec/changes/ui-setup/design.md",
+      "member": "ui-setup",
+      "artifact_kind": "design",
+      "sha256": "9b47f1760cd05c05387fde058f479b9a31459ef0b42079be94132cfec32988f8",
+      "bytes": 1407
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\proposal.md",
+      "source_relative": "openspec/changes/ui-setup/proposal.md",
+      "member": "ui-setup",
+      "artifact_kind": "proposal",
+      "sha256": "0b611dbe1b72a89483bdafadb7ebb086ae41c44a821905c18e3275ea1207bd47",
+      "bytes": 2297
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\specs\\settings-onboarding\\spec.md",
+      "source_relative": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md",
+      "member": "ui-setup",
+      "artifact_kind": "spec",
+      "sha256": "c96693232a5fa5079a3fbfbd4d3a62414d0044bffc3e0a703f69fcbd77b73bd6",
+      "bytes": 1342
+    },
+    {
+      "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+      "source_relative": "openspec/changes/ui-setup/tasks.md",
+      "member": "ui-setup",
+      "artifact_kind": "tasks",
+      "sha256": "5fbd15ed1839ea562da277f770308754e9a1451be86ff63f624b73a57b14405e",
+      "bytes": 419
+    }
+  ],
+  "prior_rulings": [],
+  "accepted_risks": [],
+  "intent_batch": "mvp-shell",
+  "scenario_index": {
+    "core-ai": [
+      {
+        "id": "S1",
+        "title": "key 加密落盘且读回可用（验证：基础回归）",
+        "source": "openspec/changes/core-ai/specs/ai-gateway/spec.md"
+      },
+      {
+        "id": "S2",
+        "title": "流式返回增量（验证：专项回归；触发：provider 实现、prompt 或模型变更，发布前）",
+        "source": "openspec/changes/core-ai/specs/ai-gateway/spec.md"
+      },
+      {
+        "id": "S3",
+        "title": "代理配置生效（验证：专项回归；触发：网络层变更）",
+        "source": "openspec/changes/core-ai/specs/ai-gateway/spec.md"
+      },
+      {
+        "id": "S4",
+        "title": "中文需求返回命令与逐段解释（验证：专项回归；触发：AI prompt、provider 或模型变更，发布前）",
+        "source": "openspec/changes/core-ai/specs/command-assistance/spec.md"
+      },
+      {
+        "id": "S5",
+        "title": "失败命令返回原因与修复建议（验证：专项回归；触发：AI prompt、provider 或模型变更，发布前）",
+        "source": "openspec/changes/core-ai/specs/command-assistance/spec.md"
+      },
+      {
+        "id": "S6",
+        "title": "AI 修复命令需确认才执行（验证：基础回归）",
+        "source": "openspec/changes/core-ai/specs/command-assistance/spec.md"
+      },
+      {
+        "id": "S7",
+        "title": "断网时中文需求返回速查库结果（验证：基础回归）",
+        "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+      },
+      {
+        "id": "S8",
+        "title": "拼写错误给出相似命令建议（验证：专项回归；触发：诊断规则库变更）",
+        "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+      },
+      {
+        "id": "S9",
+        "title": "查询命令签名返回说明与参数（验证：专项回归；触发：签名查询或缓存变更）",
+        "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+      }
+    ],
+    "core-engine": [
+      {
+        "id": "S1",
+        "title": "执行单条命令返回输出与退出码（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+      },
+      {
+        "id": "S2",
+        "title": "工作目录跨命令保持（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+      },
+      {
+        "id": "S3",
+        "title": "优先 pwsh 7 回退 5.1（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+      },
+      {
+        "id": "S4",
+        "title": "GBK 输出不乱码（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+      },
+      {
+        "id": "S5",
+        "title": "查询最近历史（验证：专项回归；触发：历史存储或查询接口变更）",
+        "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+      },
+      {
+        "id": "S9",
+        "title": "危险类别命令的分级（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/safety-gate/spec.md"
+      },
+      {
+        "id": "S6",
+        "title": "危险命令未经确认不执行、确认后执行（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/safety-gate/spec.md"
+      },
+      {
+        "id": "S7",
+        "title": "只读查询命令无需确认直接执行（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/safety-gate/spec.md"
+      },
+      {
+        "id": "S8",
+        "title": "AI 生成命令走同一闸门（验证：基础回归）",
+        "source": "openspec/changes/core-engine/specs/safety-gate/spec.md"
+      }
+    ],
+    "ui-main": [
+      {
+        "id": "S1",
+        "title": "中文需求展示命令卡片（验证：专项回归；触发：UI 主流程变更，发布前）",
+        "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+      },
+      {
+        "id": "S2",
+        "title": "点击执行后输出流式展示（验证：专项回归；触发：UI 主流程变更，发布前）",
+        "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+      },
+      {
+        "id": "S3",
+        "title": "输入前缀弹出候选（验证：专项回归；触发：提示 UI 变更）",
+        "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+      },
+      {
+        "id": "S4",
+        "title": "失败后展示诊断卡片（验证：专项回归；触发：诊断 UI 变更）",
+        "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+      },
+      {
+        "id": "S5",
+        "title": "断流后可重试（验证：专项回归；触发：AI 交互流程变更）",
+        "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+      },
+      {
+        "id": "S6",
+        "title": "标签间状态互相独立（验证：专项回归；触发：标签会话变更）",
+        "source": "openspec/changes/ui-main/specs/multi-tab/spec.md"
+      },
+      {
+        "id": "S7",
+        "title": "关闭执行中标签需确认（验证：专项回归；触发：标签会话变更）",
+        "source": "openspec/changes/ui-main/specs/multi-tab/spec.md"
+      }
+    ],
+    "ui-setup": [
+      {
+        "id": "S1",
+        "title": "引导可跳过并进入本地模式（验证：专项回归；触发：引导流程变更）",
+        "source": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+      },
+      {
+        "id": "S2",
+        "title": "配置保存与连通测试（验证：专项回归；触发：设置流程变更）",
+        "source": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+      },
+      {
+        "id": "S3",
+        "title": "本地模式提示与配置入口（验证：专项回归；触发：降级提示变更）",
+        "source": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+      }
+    ],
+    "qa": [
+      {
+        "id": "Q1",
+        "title": "中文输入法在主输入框可用",
+        "source": "docs/qa/mvp-shell.md"
+      },
+      {
+        "id": "Q2",
+        "title": "中文 Windows PowerShell 5.1 真机输出不乱码",
+        "source": "docs/qa/mvp-shell.md"
+      },
+      {
+        "id": "Q3",
+        "title": "端到端：说需求到看懂并执行",
+        "source": "docs/qa/mvp-shell.md"
+      },
+      {
+        "id": "Q4",
+        "title": "多标签切换与执行中任务的手感",
+        "source": "docs/qa/mvp-shell.md"
+      },
+      {
+        "id": "Q5",
+        "title": "干净机器首次启动与引导",
+        "source": "docs/qa/mvp-shell.md"
+      }
+    ]
+  },
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "d70863142165ca8221bdb797770bb13223227a429a1b033374ad667c6c4ae38b",
+    "behavior": {
+      "knowledge": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\docs\\knowledge\\architecture.md",
+          "source_relative": "docs/knowledge/architecture.md",
+          "artifact_kind": "knowledge",
+          "member": "knowledge",
+          "sha256": "74a9237679fac62e8964221f53e568b1696f6cdac1ffb23e4be7cacdab5f8465"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\docs\\knowledge\\product.md",
+          "source_relative": "docs/knowledge/product.md",
+          "artifact_kind": "knowledge",
+          "member": "knowledge",
+          "sha256": "ec912f380d02ead9d118f11d252adcba3fee7932dc94bedc332ea3f13bdbccb2"
+        }
+      ],
+      "output": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\docs\\qa\\mvp-shell.md",
+          "source_relative": "docs/qa/mvp-shell.md",
+          "artifact_kind": "artifact",
+          "member": "qa",
+          "sha256": "c40607529edbc7c7fa6a5f5e16fd748b8afc9e4e9ce79c8f06feda60c078a475"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\.openspec.yaml",
+          "source_relative": "openspec/changes/core-ai/.openspec.yaml",
+          "artifact_kind": "change_metadata",
+          "member": "core-ai",
+          "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\design.md",
+          "source_relative": "openspec/changes/core-ai/design.md",
+          "artifact_kind": "design",
+          "member": "core-ai",
+          "sha256": "7491ce051060eb1f77c2f02a94cecd5929b815fdd70facc765855726947728ec"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\proposal.md",
+          "source_relative": "openspec/changes/core-ai/proposal.md",
+          "artifact_kind": "proposal",
+          "member": "core-ai",
+          "sha256": "d0d66cfc4bf2904c1d5eeca450ad1cb0853499f3644060e4c319431b7086500b"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\specs\\ai-gateway\\spec.md",
+          "source_relative": "openspec/changes/core-ai/specs/ai-gateway/spec.md",
+          "artifact_kind": "spec",
+          "member": "core-ai",
+          "sha256": "17d81d70717b88d8d3ba42b5ce1eff8445b9b1566ff27a9e7d5c3479dd1d96a9"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\specs\\command-assistance\\spec.md",
+          "source_relative": "openspec/changes/core-ai/specs/command-assistance/spec.md",
+          "artifact_kind": "spec",
+          "member": "core-ai",
+          "sha256": "7ef0c4353c295c293e0841ce568eeeba313422c7b0d11759602942d79abd1094"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\specs\\local-knowledge\\spec.md",
+          "source_relative": "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+          "artifact_kind": "spec",
+          "member": "core-ai",
+          "sha256": "3f97e54a3b721e138cdb4e0ecba6bc4edd840d2549383fb059f8df35af6e00d0"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\.openspec.yaml",
+          "source_relative": "openspec/changes/core-engine/.openspec.yaml",
+          "artifact_kind": "change_metadata",
+          "member": "core-engine",
+          "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\design.md",
+          "source_relative": "openspec/changes/core-engine/design.md",
+          "artifact_kind": "design",
+          "member": "core-engine",
+          "sha256": "cb46bb6ae21da9b4540610ed280f6a6452af088a9652b2127b3d5df162b9493b"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\proposal.md",
+          "source_relative": "openspec/changes/core-engine/proposal.md",
+          "artifact_kind": "proposal",
+          "member": "core-engine",
+          "sha256": "ee65f3af5e00f7eeff5bdbac44bc8e67f6221425a574e42e9000e8e16f679b1f"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\specs\\command-execution\\spec.md",
+          "source_relative": "openspec/changes/core-engine/specs/command-execution/spec.md",
+          "artifact_kind": "spec",
+          "member": "core-engine",
+          "sha256": "1fd017be60c71d8692917db5fdaaab1a4db439e7b286bddac8377787dde5e0f3"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\specs\\safety-gate\\spec.md",
+          "source_relative": "openspec/changes/core-engine/specs/safety-gate/spec.md",
+          "artifact_kind": "spec",
+          "member": "core-engine",
+          "sha256": "3ce058d0134f68170d386821e107ee3b1d5c87f7369a649aa5b584eb3b08697f"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\.openspec.yaml",
+          "source_relative": "openspec/changes/ui-main/.openspec.yaml",
+          "artifact_kind": "change_metadata",
+          "member": "ui-main",
+          "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\design.md",
+          "source_relative": "openspec/changes/ui-main/design.md",
+          "artifact_kind": "design",
+          "member": "ui-main",
+          "sha256": "70a2169c0320fbe1c5a34b9a73a86b9ff603b5e29879d8d15e4a70de65588b40"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\proposal.md",
+          "source_relative": "openspec/changes/ui-main/proposal.md",
+          "artifact_kind": "proposal",
+          "member": "ui-main",
+          "sha256": "a4c42bfe52dd5c284b36666bab174b5b53e75fc2a982f05aea125329ab9481ce"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\specs\\main-window\\spec.md",
+          "source_relative": "openspec/changes/ui-main/specs/main-window/spec.md",
+          "artifact_kind": "spec",
+          "member": "ui-main",
+          "sha256": "6e78a532d65afa81a510767014e15bbe190fbe59c2032f2693fccf2b70a42351"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\specs\\multi-tab\\spec.md",
+          "source_relative": "openspec/changes/ui-main/specs/multi-tab/spec.md",
+          "artifact_kind": "spec",
+          "member": "ui-main",
+          "sha256": "fcfed8ce9fc36e52c858c7c0ebd4a3d2e3e76eecc5c77798b4b56e8610f10ff8"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\.openspec.yaml",
+          "source_relative": "openspec/changes/ui-setup/.openspec.yaml",
+          "artifact_kind": "change_metadata",
+          "member": "ui-setup",
+          "sha256": "4dbc6ddb78e0cfe02b766acdd59e0d57624cc5a40c19d7294d7ab8adb5199903"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\design.md",
+          "source_relative": "openspec/changes/ui-setup/design.md",
+          "artifact_kind": "design",
+          "member": "ui-setup",
+          "sha256": "9b47f1760cd05c05387fde058f479b9a31459ef0b42079be94132cfec32988f8"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\proposal.md",
+          "source_relative": "openspec/changes/ui-setup/proposal.md",
+          "artifact_kind": "proposal",
+          "member": "ui-setup",
+          "sha256": "0b611dbe1b72a89483bdafadb7ebb086ae41c44a821905c18e3275ea1207bd47"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\specs\\settings-onboarding\\spec.md",
+          "source_relative": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md",
+          "artifact_kind": "spec",
+          "member": "ui-setup",
+          "sha256": "c96693232a5fa5079a3fbfbd4d3a62414d0044bffc3e0a703f69fcbd77b73bd6"
+        }
+      ]
+    },
+    "tasks_sha256": "555a3164f4a676c5f653b877c9c9229bbadbfb49872c97612fa3d65d30f6d3a0",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "1b0dc9f4c902d924265bc08675c95d7767ad67a6a3cc1c4f877fc6b917fef34b"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "6e1ccfc0c57dd75aecc396e8a4577765856543e31c66a7d9d63f024c00648dc6"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "cf5a0c9d80f3f1c7ac0810c5ad51663f58fd2c66a4a99742f87fc3883ad4c2e6"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "5fbd15ed1839ea562da277f770308754e9a1451be86ff63f624b73a57b14405e"
+        }
+      ]
+    }
+  },
+  "manifest_sha256": "681ff5746c8820ff666e81285d288512d3062fab63d7caef3962d90b12b2919a"
+}

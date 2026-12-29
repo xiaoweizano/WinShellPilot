@@ -1,0 +1,167 @@
+{
+  "reviewer": "intent-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "core-ai proposal：key 管理 Windows DPAPI 加密存储、明文不落盘；product.md：key 由用户自配，本地加密存储"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "ui-setup proposal：设置页「数据（清空历史）」为不可逆清空，材料未写确认步骤"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "core-ai proposal：OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT，另支持 Claude，依赖外部 provider API 契约"
+    }
+  ],
+  "findings": [
+    {
+      "id": "I-1",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "默认接入国内可用的 AI 服务（如 DeepSeek 等 OpenAI 兼容接口），可自定义",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "key 由用户自配，本地加密存储，产品方不托管模型",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "跳过 → 直接进入本地模式主界面",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "「默认接入」与 BYOK 自配 key 的说法冲突",
+      "scenario": "不懂命令行的小白用户读到产品对 AI 接入方式的介绍",
+      "consequence": "按「默认接入」理解为开箱可用 AI，未配 key 时只进本地模式，预期落空",
+      "recommendation": "澄清「默认接入」指预设 provider 与参数模板，key 一律由用户自填；或改为「默认支持接入国内可用的 AI 服务」"
+    },
+    {
+      "id": "I-2",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "mechanical",
+      "evidence": [
+        {
+          "quote": "无 AI 时降级为本地速查库+基础补全",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "仍可正常执行命令、用智能命令提示、搜本地速查库",
+          "source": "docs/knowledge/product.md"
+        }
+      ],
+      "plain_title": "「基础补全」与「智能命令提示」说法矛盾",
+      "scenario": "实现或验收无 AI 降级能力时对照底线与决定两处描述",
+      "consequence": "无 AI 时提示能力的口径两处不一，实现与验收会各自取义",
+      "recommendation": "把「基础补全」统一为术语表的「智能命令提示」，与离线可用底线一致",
+      "fix": {
+        "file": "docs/knowledge/product.md",
+        "quote": "无 AI 时降级为本地速查库+基础补全",
+        "replacement": "无 AI 时降级为本地速查库+智能命令提示"
+      }
+    },
+    {
+      "id": "I-3",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "连通测试、数据（清空历史）",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "清空历史按钮；修改保存后即时生效",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "清空历史没有二次确认",
+      "scenario": "用户进设置页清理数据，点到清空历史",
+      "consequence": "全部历史立即清空且不可恢复，提示叠加的用户历史来源也丢失",
+      "recommendation": "清空历史增加二次确认，写明清空范围与不可恢复"
+    },
+    {
+      "id": "I-4",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "risk",
+      "evidence": [
+        {
+          "quote": "执行中中止：输出区提供「停止」，中止后标注「已中止」",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "任何命令（AI 生成或用户输入）都不静默自动执行；高危命令必须二次确认",
+          "source": "docs/knowledge/product.md"
+        }
+      ],
+      "plain_title": "「已中止」未说明可能已部分执行",
+      "scenario": "用户执行较慢的批量命令，中途点停止",
+      "consequence": "进程被中止但部分操作已发生，用户误以为没有任何改动",
+      "recommendation": "「已中止」标注补充「命令可能已部分执行」的提示，引导用户检查结果"
+    },
+    {
+      "id": "I-5",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "用户要求做成给别人用的产品",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "产品给小白用户，双击即用是硬要求",
+          "source": "docs/knowledge/architecture.md"
+        },
+        {
+          "quote": "安装后首次双击启动应用",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "## [Q5] 干净机器首次启动与引导",
+          "source": "docs/qa/mvp-shell.md"
+        }
+      ],
+      "plain_title": "安装与分发形式没有着落",
+      "scenario": "把软件交给不懂命令行的小白用户安装使用",
+      "consequence": "安装产物形式无条文，干净机器验收没有可依赖的前置",
+      "recommendation": "在 K 补一条分发形式决定，写明小白用户拿到什么形态的产物，与双击即用和 Q5 对齐"
+    },
+    {
+      "id": "I-6",
+      "severity_suggestion": "P3",
+      "path_label": "主线",
+      "kind": "mechanical",
+      "evidence": [
+        {
+          "quote": "本项目领域术语与统一叫法",
+          "source": "CONTEXT.md"
+        },
+        {
+          "quote": "未配 key 或断网时主界面明确标注本地模式与配置入口",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "「本地模式」未进术语表",
+      "scenario": "后续写界面文案或文档时引用该状态名称",
+      "consequence": "同一状态出现多种叫法，术语表起不到统一作用",
+      "recommendation": "在 CONTEXT.md 术语节补「本地模式」条目，写明触发状态与界面表现，留变更记录",
+      "fix": {
+        "file": "CONTEXT.md",
+        "quote": "- **本地速查库**：离线的中文任务→命令映射库（查端口、找文件、看进程等），是「没 AI 也能用」的兜底。",
+        "replacement": "- **本地速查库**：离线的中文任务→命令映射库（查端口、找文件、看进程等），是「没 AI 也能用」的兜底。\n- **本地模式**：未配 AI key 或断网时的运行状态，主界面明确标注并提供设置入口；此状态下中文需求回落本地速查库。"
+      }
+    }
+  ]
+}
