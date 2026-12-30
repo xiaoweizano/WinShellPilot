@@ -1,0 +1,13 @@
+[package]
+name = "win-ps-ui"
+version.workspace = true
+edition.workspace = true
+description = "增强壳主窗口：Slint 界面与 Rust 控制器（桥接 win-ps-core 异步 API 与 UI 事件）"
+
+[dependencies]
+win-ps-core = { path = "../win-ps-core" }
+slint = "1"
+tokio = { workspace = true }
+
+[build-dependencies]
+slint-build = "1"

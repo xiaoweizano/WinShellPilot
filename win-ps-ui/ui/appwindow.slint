@@ -1,0 +1,163 @@
+import { Button, ListView, ScrollView, LineEdit } from "std-widgets.slint";
+
+// ===== 数据结构 =====
+
+export struct SegmentData {
+    part: string,
+    explanation: string,
+}
+
+export struct CardData {
+    command: string,
+    segments: [SegmentData],
+    risk-tags: [string],
+    status: string,
+}
+
+export struct HistoryData {
+    command: string,
+    detail: string,
+}
+
+// ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
+
+export component AppWindow inherits Window {
+    title: "WinShellPilot";
+    preferred-width: 960px;
+    preferred-height: 640px;
+    background: #f4f4f4;
+
+    in property <[CardData]> cards;
+    in property <[string]> output-lines;
+    in property <string> output-phase;
+    in property <[HistoryData]> history-entries;
+    in property <bool> command-mode;
+    in-out property <string> input-text;
+    in property <string> mode-hint;
+
+    callback submit-input();
+    callback toggle-mode();
+
+    VerticalLayout {
+        HorizontalLayout {
+            // 左主区
+            VerticalLayout {
+                // 卡片容器
+                Rectangle {
+                    background: #fafafa;
+                    VerticalLayout {
+                        alignment: start;
+                        ListView {
+                            for card in cards: Rectangle {
+                                background: white;
+                                border-radius: 6px;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+                                    Text {
+                                        text: card.command;
+                                        font-family: "Consolas";
+                                        font-size: 13px;
+                                        color: #111;
+                                        wrap: word-wrap;
+                                    }
+                                    Text {
+                                        text: card.status;
+                                        font-size: 11px;
+                                        color: #666;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // 输出区
+                Rectangle {
+                    height: 220px;
+                    background: #1e1e1e;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+                        Text {
+                            text: root.output-phase;
+                            font-size: 11px;
+                            color: #bbb;
+                        }
+                        ScrollView {
+                            VerticalLayout {
+                                alignment: start;
+                                for line in output-lines: Text {
+                                    text: line;
+                                    font-family: "Consolas";
+                                    font-size: 12px;
+                                    color: #d4d4d4;
+                                    wrap: no-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+                // 输入区
+                Rectangle {
+                    height: 72px;
+                    background: white;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Button {
+                                text: root.command-mode ? "命令" : "● AI 需求";
+                                clicked => { if (!root.command-mode) { root.toggle-mode(); } }
+                            }
+                            Button {
+                                text: root.command-mode ? "● 命令" : "命令";
+                                clicked => { if (root.command-mode) { root.toggle-mode(); } }
+                            }
+                            Text {
+                                text: root.mode-hint;
+                                color: #888;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        LineEdit {
+                            text <=> root.input-text;
+                            placeholder-text: root.command-mode ? "输入命令，Enter 执行" : "用中文描述你想做的事";
+                            accepted => { root.submit-input(); }
+                        }
+                    }
+                }
+            }
+            // 历史侧栏
+            Rectangle {
+                width: 220px;
+                background: #ececec;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    Text {
+                        text: "历史";
+                        font-size: 12px;
+                        color: #555;
+                    }
+                    ListView {
+                        for entry in history-entries: Rectangle {
+                            height: 30px;
+                            VerticalLayout {
+                                Text {
+                                    text: entry.command;
+                                    font-size: 11px;
+                                    font-family: "Consolas";
+                                    color: #333;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
