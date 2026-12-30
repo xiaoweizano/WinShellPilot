@@ -11,18 +11,25 @@ use crate::error::{CoreError, Result};
 use crate::executor::{spawn_execution, ExecutionHandle, ExecutionResult, SpawnSpec};
 use crate::history::HistoryStore;
 
+/// 命令名合法字符：字母数字与 `-` `.` `_` `:` `\`（禁通配符、引号、空白）。
+fn is_command_name_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | '_' | ':' | '\\')
+}
+
+/// 命令名是否合法：非空且只含合法字符（内核探测与 UI 提示共用同一字符规则）。
+pub fn is_command_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(is_command_name_char)
+}
+
 /// 校验探测命令名：只允许命令名合法字符，禁通配符与引号（防注入与探测爆炸）。
 fn validate_command_name(name: &str) -> Result<()> {
     if name.is_empty() {
         return Err(CoreError::InvalidRequest("探测命令名为空".into()));
     }
-    for ch in name.chars() {
-        let ok = ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | '_' | ':' | '\\');
-        if !ok {
-            return Err(CoreError::InvalidRequest(format!(
-                "探测命令名含非法字符：{ch:?}"
-            )));
-        }
+    if let Some(ch) = name.chars().find(|ch| !is_command_name_char(*ch)) {
+        return Err(CoreError::InvalidRequest(format!(
+            "探测命令名含非法字符：{ch:?}"
+        )));
     }
     Ok(())
 }

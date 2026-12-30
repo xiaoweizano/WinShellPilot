@@ -134,16 +134,12 @@ impl SuggestSource for CoreSuggestSource {
                 }));
             }
 
-            // 命令签名库：首个 token 是命令名样式（字母/连字符）时按前缀查询
-            //（通配符探出候选命令名，并行取签名；缓存命中毫秒级）
-            let head = prefix.split_whitespace().next().unwrap_or("").to_string();
-            let is_command_like = !head.is_empty()
-                && head
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-            if is_command_like {
+            // 命令签名库：首个 token 是命令名样式时按前缀查询
+            //（与核心探测同一命令名字符规则，不在 UI 另写一份）
+            let head = prefix.split_whitespace().next().unwrap_or("");
+            if win_ps_core::is_command_name(head) {
                 let infos =
-                    query_prefix_signatures(shell_path, &head, Arc::clone(&history), 8).await;
+                    query_prefix_signatures(shell_path, head, Arc::clone(&history), 8).await;
                 for info in infos {
                     let detail = Self::parameter_hint(&info.parameters);
                     let description = display_synopsis(&info.name, &info.synopsis);

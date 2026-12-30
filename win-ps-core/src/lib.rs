@@ -40,7 +40,7 @@ pub use gate::{CoreEngine, ExecutionRequest, StartedExecution, SubmitOutcome};
 pub use history::{
     CommandSource, ExecutionStatus, HistoryEntry, HistoryStore, NewHistoryEntry,
 };
-pub use internal::run_signature_probe;
+pub use internal::{is_command_name, run_signature_probe};
 pub use keystore::{ApiKeyStore, StoredKey};
 pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
