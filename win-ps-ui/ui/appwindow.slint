@@ -59,6 +59,7 @@ export component AppWindow inherits Window {
     callback stop-execution();
     callback confirm-execute();
     callback cancel-execute();
+    callback input-edited(string);
 
     in property <string> generating-hint;
 
@@ -272,6 +273,7 @@ export component AppWindow inherits Window {
                             text <=> root.input-text;
                             placeholder-text: root.command-mode ? "输入命令，Enter 执行" : "用中文描述你想做的事";
                             accepted => { root.submit-input(); }
+                            edited(text) => { root.input-edited(text); }
                         }
                     }
                 }
@@ -304,6 +306,19 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // 模式切换快捷键（Ctrl+M；焦点在输入框时由输入框接管按键）
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.modifiers.control && e.text == "m") {
+                root.toggle-mode();
+                accept
+            } else {
+                reject
             }
         }
     }

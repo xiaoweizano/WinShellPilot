@@ -81,12 +81,15 @@ fn main() {
             let Some(app) = weak_input.upgrade() else {
                 return;
             };
-            let text = app.get_input_text().to_string();
-            // Enter 行为由模式决定（S10）：AI 模式生成卡片；命令模式经闸门执行
-            //（命令路径在任务 2.3 接入）。
-            if matches!(controller.mode(), win_ps_ui::InputMode::Ai) {
-                controller.submit_ai_request(&text);
-            }
+            // 输入文本在 edited 回调中同步进控制器；此处只触发分发
+            let _ = &app;
+            controller.submit_input();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_input_edited(move |text| {
+            controller.set_input_text(text.to_string());
         });
     }
     {

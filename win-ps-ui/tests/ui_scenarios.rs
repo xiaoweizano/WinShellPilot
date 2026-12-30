@@ -127,6 +127,154 @@ async fn s2_execution_failure_shows_exit_status() {
     );
 }
 
+/// S10 THEN：模式切换决定 Enter 行为——「AI 需求」模式回车进入 AI 生成命令
+/// 卡片；切到「命令」模式回车同一输入经安全闸门直接执行。
+#[tokio::test]
+async fn s10_enter_behavior_depends_on_mode() {
+    let (controller, _mock) = make_controller(vec![Ok(vec![GOOD_JSON.to_string()])]);
+
+    // 「AI 需求」模式（默认）：中文需求回车 → AI 生成命令卡片
+    assert_eq!(controller.mode(), win_ps_ui::InputMode::Ai);
+    controller.set_input_text("查一下 80 端口被谁占用");
+    controller.submit_input();
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| !t.cards.is_empty())
+            .unwrap_or(false)
+    })
+    .await;
+    assert_eq!(
+        controller.active_tab().unwrap().cards[0].command,
+        "netstat -ano | findstr :80",
+        "AI 模式回车应生成卡片"
+    );
+    assert_eq!(controller.input_text(), "", "提交后输入框应清空");
+
+    // 切到「命令」模式：同一输入（写条安全命令）回车 → 经闸门直接执行
+    controller.set_mode(win_ps_ui::InputMode::Command);
+    controller.set_input_text("Write-Output '命令模式直接执行'");
+    controller.submit_input();
+    wait_for(Duration::from_secs(30), || {
+        matches!(
+            controller.active_tab().map(|t| t.output_phase.clone()),
+            Some(OutputPhase::Succeeded)
+        )
+    })
+    .await;
+    let tab = controller.active_tab().unwrap();
+    assert!(
+        tab.output_lines.iter().any(|line| line.contains("命令模式直接执行")),
+        "命令模式回车应经闸门执行：{:?}",
+        tab.output_lines
+    );
+}
+
+/// S9 THEN：命令模式下普通命令直接执行；未收录的需确认命令与危险命令都
+/// 弹出二次确认（后果文案为闸门分级模板），确认后才执行、取消不执行。
+#[tokio::test]
+async fn s9_command_mode_gates_by_risk_level() {
+    let (controller, _mock) = make_controller(vec![]);
+    controller.set_mode(win_ps_ui::InputMode::Command);
+
+    // 普通命令（安全分级）：直接执行并显示输出
+    controller.set_input_text("Write-Output '安全命令直行'");
+    controller.submit_input();
+    wait_for(Duration::from_secs(30), || {
+        matches!(
+            controller.active_tab().map(|t| t.output_phase.clone()),
+            Some(OutputPhase::Succeeded)
+        )
+    })
+    .await;
+    assert!(
+        controller
+            .active_tab()
+            .unwrap()
+            .output_lines
+            .iter()
+            .any(|line| line.contains("安全命令直行")),
+        "普通命令直接执行"
+    );
+
+    // 未收录命令（fail-safe 需确认）：二次确认；取消不执行、不写历史
+    controller.set_input_text("totally-unrecognized-cmd-xyz");
+    controller.submit_input();
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| t.pending_execution.is_some())
+            .unwrap_or(false)
+    })
+    .await;
+    assert_eq!(
+        controller.active_tab().unwrap().output_phase,
+        OutputPhase::Succeeded,
+        "需确认命令未经确认时不应改变输出区（仍在上一条状态）"
+    );
+    let pending = controller
+        .active_tab()
+        .unwrap()
+        .pending_execution
+        .clone()
+        .expect("需确认命令应进入待确认");
+    assert_eq!(pending.level, "needs-confirmation");
+    assert!(
+        pending.consequence.contains("请确认后执行"),
+        "后果文案应为闸门需确认模板：{}",
+        pending.consequence
+    );
+    controller.cancel_execute();
+    assert!(
+        controller
+            .active_tab()
+            .unwrap()
+            .history
+            .iter()
+            .all(|entry| !entry.command.contains("totally-unrecognized")),
+        "取消后不执行、不写历史"
+    );
+
+    // 危险命令：二次确认（危险模板）；确认后执行并写入历史
+    controller.set_input_text("Remove-Item C:\\__wsp_no_such_dir__ -Recurse -Force");
+    controller.submit_input();
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| t.pending_execution.is_some())
+            .unwrap_or(false)
+    })
+    .await;
+    let pending = controller
+        .active_tab()
+        .unwrap()
+        .pending_execution
+        .clone()
+        .expect("危险命令应进入待确认");
+    assert_eq!(pending.level, "dangerous");
+    assert!(
+        pending.consequence.contains("务必确认"),
+        "后果文案应为闸门危险模板：{}",
+        pending.consequence
+    );
+    controller.confirm_execute();
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .active_tab()
+            .map(|t| {
+                t.history
+                    .iter()
+                    .any(|entry| entry.command.contains("Remove-Item"))
+            })
+            .unwrap_or(false)
+    })
+    .await;
+    assert!(
+        controller.active_tab().unwrap().pending_execution.is_none(),
+        "确认后待确认状态应清除"
+    );
+}
+
 /// S2 THEN（卡片路径）：在命令卡片上点击「执行」→ 输出区随执行实时出现
 /// 输出内容，完成后显示退出状态，卡片状态同步流转。
 #[tokio::test]

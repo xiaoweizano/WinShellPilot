@@ -393,6 +393,23 @@ impl Controller {
         });
     }
 
+    // ---------- 输入提交（Enter 行为由模式决定，S10） ----------
+
+    /// 输入区回车提交：AI 模式交给 AI 生成命令卡片；命令模式经安全闸门
+    /// 直接执行（同走闸门，需确认及以上二次确认，S9）。提交后清空输入框。
+    pub fn submit_input(&self) {
+        let text = self.input_text();
+        let trimmed = text.trim().to_string();
+        if trimmed.is_empty() {
+            return;
+        }
+        match self.mode() {
+            InputMode::Ai => self.submit_ai_request(&trimmed),
+            InputMode::Command => self.execute_command(&trimmed, CommandSource::User, false, None),
+        }
+        self.set_input_text("");
+    }
+
     // ---------- 执行管道（tokio 桥接核心，S2） ----------
 
     /// 提交一条命令执行（AI 卡片与命令模式共用，同走安全闸门）。
