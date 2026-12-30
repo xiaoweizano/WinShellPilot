@@ -3,6 +3,7 @@
 //! 控制器（controller）是纯 Rust 状态机，桥接 win-ps-core 异步 API 与
 //! UI 事件；Slint 绑定层（main.rs）把控制器状态映射到窗口属性。
 
+pub mod app;
 pub mod controller;
 pub mod suggest;
 pub mod table;
