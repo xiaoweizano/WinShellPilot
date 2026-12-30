@@ -412,8 +412,9 @@ export component AppWindow inherits Window {
                                         wrap: no-wrap;
                                     }
                                 }
-                                // 流式期间：原始输出行
+                                // 流式期间：原始输出行（完成后已有表格化渲染行，不再重复渲染原始行）
                                 for line in output-lines: Text {
+                                    visible: output-rows.length == 0;
                                     text: line;
                                     font-family: "Consolas";
                                     font-size: 12px;

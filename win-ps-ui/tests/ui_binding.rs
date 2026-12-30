@@ -212,3 +212,38 @@ async fn ui_card_execute_button_passes_card_id() {
         "标签 A 的卡片不受影响"
     );
 }
+
+/// P1-9：命令完成后输出区只渲染一份——完成后结构化输出解析成表格化渲染行
+/// （output-rows），原始输出行（output-lines）不再重复渲染同一份内容。
+#[tokio::test]
+async fn ui_finished_output_is_rendered_once() {
+    use slint::Model;
+    use win_ps_core::history::CommandSource;
+    use win_ps_ui::OutputPhase;
+
+    let (controller, _mock) = common::make_controller(vec![]);
+    let app = build(&controller);
+    controller.execute_command(
+        "Write-Output 'Name      Id'; Write-Output '--------  --'; Write-Output 'notepad   123'; Write-Output '附言文本'",
+        CommandSource::User,
+        true,
+        None,
+    );
+    common::wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    win_ps_ui::app::refresh(&app, &controller);
+
+    // 两个模型都在（表格化渲染行 + 原始输出行），由界面决定只渲染一份
+    assert!(app.get_output_rows().row_count() > 0, "完成后应有表格化渲染行");
+    assert!(app.get_output_lines().row_count() > 0, "原始输出行仍保留（诊断/测试用）");
+
+    // 界面文本里「附言文本」只出现一次（旧实现两段循环都渲染，会出现两遍）
+    let texts: Vec<_> = ElementHandle::find_by_element_type_name(&app, "Text").collect();
+    let rendered_count = texts
+        .iter()
+        .filter(|h| h.accessible_label().is_some_and(|label| label == "附言文本"))
+        .count();
+    assert_eq!(
+        rendered_count, 1,
+        "完成后输出区只渲染一份（不重复渲染原始输出行）"
+    );
+}
