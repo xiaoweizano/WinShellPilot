@@ -359,15 +359,6 @@ fn apply<F: FnOnce(&mut Inner)>(inner: &Arc<Mutex<Inner>>, f: F) {
     }
 }
 
-/// 控制器里引导/设置/网关需要跨 tokio 任务共享的句柄。
-struct SetupShared {
-    inner: Arc<Mutex<Inner>>,
-    gateway: Arc<RwLock<Arc<AiGateway>>>,
-    gateway_builder: Arc<dyn GatewayBuilder>,
-    settings_store: Arc<SettingsStore>,
-    keystore: Arc<ApiKeyStore>,
-}
-
 /// 表单初始值：已保存的 provider / 模型名 / 代理；key 输入框不预填（界面不
 /// 保留 key 副本，已保存的 key 只经核心加密存储读取）。
 fn form_from_settings(settings: &AppSettings) -> AiConfigForm {
@@ -383,13 +374,17 @@ fn form_from_settings(settings: &AppSettings) -> AiConfigForm {
     }
 }
 
-/// 已保存 key 的脉敏状态：key 存储里属于该 provider 的 key 才有效。
+/// 已保存 key 的脱敏状态：按核心同一判定（provider 是内置预设且存有该 provider
+/// 的非空 key 才算已配置，与网关装配同口径）。
 fn key_status_of(keystore: &ApiKeyStore, provider: &str) -> KeyStatus {
-    match keystore.load() {
-        Ok(Some(stored)) if !provider.is_empty() && stored.provider == provider => {
-            KeyStatus::Configured
-        }
-        _ => KeyStatus::NotConfigured,
+    let settings = AppSettings {
+        provider: Some(provider.to_string()),
+        ..Default::default()
+    };
+    if GatewayConfig::resolve(&settings, keystore).is_configured() {
+        KeyStatus::Configured
+    } else {
+        KeyStatus::NotConfigured
     }
 }
 
@@ -405,56 +400,6 @@ enum FormTestError {
 fn reset_connection_test(g: &mut Inner) {
     g.connection_seq += 1;
     g.connection_test = ConnectionTest::Idle;
-}
-
-/// 保存表单（S2）：非 key 设置写设置文件（明文 JSON），key 输入非空时经
-/// DPAPI 加密保存；保存后按新设置重建网关（修改保存后即时生效）；
-/// key 输入框立即清空（输入后立即交核心加密保存，界面不保存副本）。
-fn save_form_shared(shared: &SetupShared, mark_onboarded: bool) -> std::result::Result<(), String> {
-    let form = shared
-        .inner
-        .lock()
-        .expect("controller lock")
-        .form
-        .clone();
-    let mut settings = shared.settings_store.load().unwrap_or_default();
-    settings.provider = (!form.provider.trim().is_empty()).then(|| form.provider.trim().to_string());
-    settings.model = (!form.model.trim().is_empty()).then(|| form.model.trim().to_string());
-    settings.proxy = (!form.proxy.trim().is_empty()).then(|| form.proxy.trim().to_string());
-    if mark_onboarded {
-        settings.onboarded = true;
-    }
-    shared
-        .settings_store
-        .save(&settings)
-        .map_err(|e| format!("设置保存失败：{e}"))?;
-    if !form.key_input.is_empty() {
-        shared
-            .keystore
-            .save(&form.provider, &form.key_input)
-            .map_err(|e| format!("key 加密保存失败：{e}"))?;
-    }
-    // 修改保存后即时生效：按新设置与 key 重建网关
-    let gateway = shared
-        .gateway_builder
-        .from_saved(&settings, &shared.keystore)
-        .map_err(|e| format!("AI 网关装配失败：{e}"))?;
-    let configured = gateway.is_configured();
-    *shared.gateway.write().expect("gateway lock") = Arc::new(gateway);
-    let key_status = key_status_of(&shared.keystore, &form.provider);
-    apply(&shared.inner, |g| {
-        g.form.key_input.clear();
-        g.key_status = key_status;
-        if mark_onboarded {
-            g.onboarding_visible = false;
-            g.onboarding_step = OnboardingStep::Welcome;
-        }
-        if configured {
-            // 配置已更新且可用：清掉“回落本地”的降级标注（S3）
-            g.ai_fallback = false;
-        }
-    });
-    Ok(())
 }
 
 impl Controller {
@@ -572,19 +517,11 @@ impl Controller {
 
     /// 引导配置页「保存并进入」：保存表单（key 加密保存、其余写设置文件）并写
     /// 「已完成引导」标记（测试不通过也不阻塞保存，proposal 关键分支）。
+    /// 成功时 `save_form` 已收起引导，这里只把失败反馈给界面。
     pub fn onboarding_finish(&self) {
-        match self.save_form(true) {
-            Ok(()) => apply(&self.inner, |g| {
-                g.onboarding_visible = false;
-                g.onboarding_step = OnboardingStep::Welcome;
-            }),
-            Err(e) => apply(&self.inner, |g| g.settings_feedback = format!("保存失败：{e}")),
+        if let Err(e) = self.save_form(true) {
+            apply(&self.inner, |g| g.settings_feedback = format!("保存失败：{e}"));
         }
-    }
-
-    /// AI 配置表单快照（绑定层与测试用）。
-    pub fn ai_form(&self) -> AiConfigForm {
-        self.inner.lock().expect("controller lock").form.clone()
     }
 
     // ---------- 设置页（ui-setup：S2） ----------
@@ -638,16 +575,6 @@ impl Controller {
         }
     }
 
-    /// 已保存 key 的脱敏状态（当前表单 provider）。
-    pub fn key_status(&self) -> KeyStatus {
-        self.inner.lock().expect("controller lock").key_status
-    }
-
-    /// 设置/引导反馈文本（保存结果等）。
-    pub fn feedback(&self) -> String {
-        self.inner.lock().expect("controller lock").settings_feedback.clone()
-    }
-
     /// 选择 provider 预设（只改表单，点保存才落盘）。
     pub fn settings_select_provider(&self, provider_id: &str) {
         if !is_known_provider(provider_id) {
@@ -690,7 +617,7 @@ impl Controller {
     /// 显示指引（key 无效 / 网络不通 / 代理不通）并附实际请求地址便于自查。
     /// 测试结果不阻塞保存。
     pub fn settings_test_connection(&self) {
-        let form = self.ai_form();
+        let form = self.inner.lock().expect("controller lock").form.clone();
         let config = self.form_gateway_config(&form);
         let has_proxy = config.proxy.is_some();
         let seq = {
@@ -809,21 +736,48 @@ impl Controller {
         }
     }
 
-    /// 表单 → 设置存储（非 key 设置）与 key 加密保存（S2）；`mark_onboarded`
-    /// 为真时同时写「已完成引导」标记（引导配置页）。保存后即时重建网关。
+    /// 保存表单（S2）：非 key 设置写设置文件（明文 JSON），key 输入非空时经
+    /// DPAPI 加密保存；保存后按新设置重建网关（修改保存后即时生效）；
+    /// key 输入框立即清空（输入后立即交核心加密保存，界面不保存副本）；
+    /// `mark_onboarded` 为真时同时写「已完成引导」标记并收起引导（引导配置页）。
     fn save_form(&self, mark_onboarded: bool) -> std::result::Result<(), String> {
-        save_form_shared(&self.setup_shared(), mark_onboarded)
-    }
-
-    /// 跨 tokio 任务共享的引导/设置/网关句柄（保存表单与连通测试回调用）。
-    fn setup_shared(&self) -> SetupShared {
-        SetupShared {
-            inner: Arc::clone(&self.inner),
-            gateway: Arc::clone(&self.gateway),
-            gateway_builder: Arc::clone(&self.gateway_builder),
-            settings_store: Arc::clone(&self.settings_store),
-            keystore: Arc::clone(&self.keystore),
+        let form = self.inner.lock().expect("controller lock").form.clone();
+        let mut settings = self.settings_store.load().unwrap_or_default();
+        settings.provider = (!form.provider.trim().is_empty()).then(|| form.provider.trim().to_string());
+        settings.model = (!form.model.trim().is_empty()).then(|| form.model.trim().to_string());
+        settings.proxy = (!form.proxy.trim().is_empty()).then(|| form.proxy.trim().to_string());
+        if mark_onboarded {
+            settings.onboarded = true;
         }
+        self.settings_store
+            .save(&settings)
+            .map_err(|e| format!("设置保存失败：{e}"))?;
+        if !form.key_input.is_empty() {
+            self.keystore
+                .save(&form.provider, &form.key_input)
+                .map_err(|e| format!("key 加密保存失败：{e}"))?;
+        }
+        // 修改保存后即时生效：按新设置与 key 重建网关
+        let gateway = self
+            .gateway_builder
+            .from_saved(&settings, &self.keystore)
+            .map_err(|e| format!("AI 网关装配失败：{e}"))?;
+        let configured = gateway.is_configured();
+        *self.gateway.write().expect("gateway lock") = Arc::new(gateway);
+        let key_status = key_status_of(&self.keystore, &form.provider);
+        apply(&self.inner, |g| {
+            g.form.key_input.clear();
+            g.key_status = key_status;
+            if mark_onboarded {
+                g.onboarding_visible = false;
+                g.onboarding_step = OnboardingStep::Welcome;
+            }
+            if configured {
+                // 配置已更新且可用：清掉“回落本地”的降级标注（S3）
+                g.ai_fallback = false;
+            }
+        });
+        Ok(())
     }
 
     // ---------- 智能提示（任务 3.1，S3） ----------

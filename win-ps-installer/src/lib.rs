@@ -125,7 +125,7 @@ pub fn install_with(payload: &[u8], options: &InstallOptions) -> Result<InstallS
     create_shortcut(&shortcut, &app_exe, &options.install_dir)?;
     // 控制面板卸载入口（HKCU，无需管理员）
     if options.register_uninstall {
-        register_uninstall(options, &uninstaller)?;
+        register_uninstall(options)?;
     }
     Ok(InstallSummary {
         install_dir: options.install_dir.clone(),
@@ -247,7 +247,7 @@ fn create_shortcut(lnk: &Path, target: &Path, working_dir: &Path) -> Result<(), 
 }
 
 /// 写控制面板卸载入口（HKCU，无需管理员）：「应用和功能」里可见并可卸载。
-fn register_uninstall(options: &InstallOptions, _uninstaller: &Path) -> Result<(), String> {
+fn register_uninstall(options: &InstallOptions) -> Result<(), String> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::System::Registry::{
@@ -334,7 +334,6 @@ fn remove_uninstall_registry() -> Result<(), String> {
 /// 安装向导：Slint 中文向导窗口 + 安装选项。
 pub struct InstallerWizard {
     window: InstallerWindow,
-    options: InstallOptions,
 }
 
 impl InstallerWizard {
@@ -376,16 +375,11 @@ impl InstallerWizard {
             }
         });
 
-        Ok(Self { window, options })
+        Ok(Self { window })
     }
 
     /// 向导窗口（测试与入口用）。
     pub fn window(&self) -> &InstallerWindow {
         &self.window
-    }
-
-    /// 安装选项。
-    pub fn options(&self) -> &InstallOptions {
-        &self.options
     }
 }

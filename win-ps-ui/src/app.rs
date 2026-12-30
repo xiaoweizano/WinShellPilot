@@ -231,28 +231,31 @@ fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
         OnboardingStep::Configure => OnboardingStepKind::Configure,
     });
     app.set_product_tagline(crate::setup::PRODUCT_TAGLINE.into());
+    app.set_onboarding_skip_hint(crate::setup::ONBOARDING_SKIP_HINT.into());
+    let options = crate::setup::provider_options();
     app.set_providers(ModelRc::new(VecModel::from(
-        crate::setup::provider_options()
-            .into_iter()
+        options
+            .iter()
             .map(|p| ProviderOptionData {
-                id: p.id.into(),
-                label: p.label.into(),
+                id: p.id.clone().into(),
+                label: p.label.clone().into(),
             })
             .collect::<Vec<_>>(),
     )));
-    let form = controller.ai_form();
-    let matching = crate::setup::provider_options()
-        .into_iter()
-        .find(|p| p.id == form.provider);
-    let selected_label = matching.map(|p| p.label).unwrap_or_default();
-    app.set_selected_provider(form.provider.into());
-    app.set_selected_provider_label(selected_label.into());
-    app.set_key_input(form.key_input.into());
-    app.set_model_input(form.model.into());
-    app.set_proxy_input(form.proxy.into());
-    app.set_key_status(controller.key_status().label().into());
-    app.set_settings_feedback(controller.feedback().into());
     let view = controller.settings_view();
+    let form = &view.form;
+    let selected_label = options
+        .iter()
+        .find(|p| p.id == form.provider)
+        .map(|p| p.label.clone())
+        .unwrap_or_default();
+    app.set_selected_provider(form.provider.clone().into());
+    app.set_selected_provider_label(selected_label.into());
+    app.set_key_input(form.key_input.clone().into());
+    app.set_model_input(form.model.clone().into());
+    app.set_proxy_input(form.proxy.clone().into());
+    app.set_key_status(view.key_status.label().into());
+    app.set_settings_feedback(view.feedback.clone().into());
     app.set_settings_visible(view.visible);
     // 连通测试结果（S2）：摘要（通过/失败类别）+ 指引与详情
     app.set_connection_summary(view.connection.summary().into());

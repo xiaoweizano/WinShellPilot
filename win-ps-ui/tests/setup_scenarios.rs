@@ -39,6 +39,21 @@ async fn s1_onboarding_skip_enters_local_mode() {
         .next()
         .expect("应有「配置 AI」入口");
     assert_eq!(configure.accessible_label().as_deref(), Some("配置 AI"));
+    // 引导跳过说明来自文案常量（绑定层绑定，不在 Slint 里硬编码）
+    assert_eq!(
+        app.get_onboarding_skip_hint(),
+        win_ps_ui::setup::ONBOARDING_SKIP_HINT
+    );
+    let skip_hint = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "AppWindow::onboarding-skip-hint",
+    )
+    .next()
+    .expect("应有引导跳过说明");
+    assert_eq!(
+        skip_hint.accessible_label().as_deref(),
+        Some(win_ps_ui::setup::ONBOARDING_SKIP_HINT)
+    );
     let skip = i_slint_backend_testing::ElementHandle::find_by_element_id(
         &app,
         "AppWindow::onboarding-skip-button",
@@ -90,7 +105,7 @@ async fn onboarding_configure_step_saves_and_enters() {
     assert!(
         i_slint_backend_testing::ElementHandle::find_by_element_id(
             &app,
-            "AppWindow::onboarding-key-input"
+            "AiConfigPanel::key-input"
         )
         .next()
         .is_some(),
@@ -108,7 +123,7 @@ async fn onboarding_configure_step_saves_and_enters() {
     controller.settings_key_changed("sk-onboarding-key");
     win_ps_ui::app::refresh(&app, controller);
     assert_eq!(app.get_selected_provider(), "deepseek");
-    click_id(&app, "AppWindow::onboarding-finish-button");
+    click_id(&app, "AiConfigPanel::primary-button");
 
     assert!(!controller.onboarding().visible, "保存并进入后不再显示引导");
     let settings = SettingsStore::open(&fx.settings_path).load().unwrap();
@@ -142,7 +157,7 @@ async fn s2_settings_form_saves_provider_model_proxy_and_encrypts_key() {
     assert!(
         i_slint_backend_testing::ElementHandle::find_by_element_id(
             &app,
-            "AppWindow::settings-key-input"
+            "AiConfigPanel::key-input"
         )
         .next()
         .is_some(),
@@ -160,7 +175,7 @@ async fn s2_settings_form_saves_provider_model_proxy_and_encrypts_key() {
     assert_eq!(app.get_key_status(), "未配置", "保存前尚未配置 key");
 
     // 点「保存」：非 key 设置写设置文件，key 加密保存
-    click_id(&app, "AppWindow::save-settings-button");
+    click_id(&app, "AiConfigPanel::primary-button");
     win_ps_ui::app::refresh(&app, controller);
     let settings = SettingsStore::open(&fx.settings_path).load().unwrap();
     assert_eq!(settings.provider.as_deref(), Some("claude"));
@@ -244,7 +259,7 @@ async fn s2_settings_test_connection_passes_then_save_enables_ai() {
     assert_eq!(app.get_selected_provider(), "deepseek");
 
     // 点「测试连接」→ 显示测试通过（✓）
-    click_id(&app, "AppWindow::settings-test-connection-button");
+    click_id(&app, "AiConfigPanel::test-connection-button");
     let state = wait_connection(controller).await;
     assert_eq!(state, ConnectionTest::Passed, "有效 key → 测试通过");
     win_ps_ui::app::refresh(&app, controller);
@@ -257,7 +272,7 @@ async fn s2_settings_test_connection_passes_then_save_enables_ai() {
     assert!(app.get_connection_passed(), "通过配色状态");
     let summary_label = i_slint_backend_testing::ElementHandle::find_by_element_id(
         &app,
-        "AppWindow::connection-summary-label",
+        "AiConfigPanel::connection-summary-label",
     )
     .next()
     .expect("应有连通测试结果文本");
@@ -268,7 +283,7 @@ async fn s2_settings_test_connection_passes_then_save_enables_ai() {
     assert_eq!(fx.mock.call_count(), 1, "测试连接调核心最小对话请求一次");
 
     // 保存：key 经核心加密保存，设置页只显示脱敏状态
-    click_id(&app, "AppWindow::save-settings-button");
+    click_id(&app, "AiConfigPanel::primary-button");
     win_ps_ui::app::refresh(&app, controller);
     assert_eq!(app.get_key_input(), "", "保存后 key 输入框清空");
     assert_eq!(app.get_key_status(), "已配置", "只显示脱敏状态");
@@ -310,7 +325,7 @@ async fn s2_connection_failure_shows_reason_and_guidance() {
     win_ps_ui::app::refresh(&app, controller);
 
     // 认证失败 → key 无效 + 指引（带实际请求地址）
-    click_id(&app, "AppWindow::settings-test-connection-button");
+    click_id(&app, "AiConfigPanel::test-connection-button");
     let state = wait_connection(controller).await;
     match &state {
         ConnectionTest::Failed { kind, .. } => assert_eq!(kind.label(), "key 无效"),
@@ -337,7 +352,7 @@ async fn s2_connection_failure_shows_reason_and_guidance() {
     assert_eq!(app.get_connection_detail(), "");
 
     // 填了代理但网络失败 → 代理不通
-    click_id(&app, "AppWindow::settings-test-connection-button");
+    click_id(&app, "AiConfigPanel::test-connection-button");
     let state = wait_connection(controller).await;
     match &state {
         ConnectionTest::Failed { kind, .. } => assert_eq!(kind.label(), "代理不通"),
@@ -350,7 +365,7 @@ async fn s2_connection_failure_shows_reason_and_guidance() {
 
     // 清空代理（直连）后的网络失败 → 网络不通
     app.invoke_settings_proxy_edited("".into());
-    click_id(&app, "AppWindow::settings-test-connection-button");
+    click_id(&app, "AiConfigPanel::test-connection-button");
     let state = wait_connection(controller).await;
     match &state {
         ConnectionTest::Failed { kind, .. } => assert_eq!(kind.label(), "网络不通"),
@@ -362,7 +377,7 @@ async fn s2_connection_failure_shows_reason_and_guidance() {
     assert!(detail.contains("请检查网络连接"), "网络不通指引：{detail}");
 
     // 测试失败不阻塞保存
-    click_id(&app, "AppWindow::save-settings-button");
+    click_id(&app, "AiConfigPanel::primary-button");
     win_ps_ui::app::refresh(&app, controller);
     assert_eq!(app.get_settings_feedback(), "已保存", "测试失败不阻塞保存");
     let settings = SettingsStore::open(&fx.settings_path).load().unwrap();

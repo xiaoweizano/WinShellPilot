@@ -90,6 +90,139 @@ export enum OnboardingStepKind {
     configure,
 }
 
+// 共用的 AI 配置表单（设置页与引导配置步骤同一套控件）：provider 预设、key 掩码
+// 输入与脱敏状态、模型名、代理、主按钮与测试连接、连通测试结果与保存反馈。
+component AiConfigPanel inherits VerticalLayout {
+    in property <[ProviderOptionData]> providers;
+    // 选中服务商的显示名（来自核心预设 label，由绑定层计算）
+    in property <string> selected-provider-label;
+    // 是否显示「已选服务商」行（设置页显示；引导配置页不显示）
+    in property <bool> show-selected-provider;
+    // key 输入框（掩码显示；保存后清空，界面不保留副本）
+    in-out property <string> key-input;
+    in-out property <string> model-input;
+    in-out property <string> proxy-input;
+    // 已保存 key 的脱敏状态（已配置 / 未配置）
+    in property <string> key-status;
+    // 主操作按钮文案（设置页「保存」/ 引导配置页「保存并进入」）
+    in property <string> primary-label;
+    // 连通测试结果（S2）：摘要、失败指引与详情、是否通过（界面配色）
+    in property <string> connection-summary;
+    in property <string> connection-detail;
+    in property <bool> connection-passed;
+    // 保存/校验反馈文本
+    in property <string> feedback;
+    in property <color> feedback-color: #166534;
+
+    callback select-provider(string);
+    callback key-edited(string);
+    callback model-edited(string);
+    callback proxy-edited(string);
+    callback primary-clicked();
+    callback test-connection();
+
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: "服务商";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        for p in root.providers: Button {
+            text: p.label;
+            clicked => { root.select-provider(p.id); }
+        }
+    }
+    if root.show-selected-provider: Text {
+        text: "已选服务商：" + root.selected-provider-label;
+        font-size: 11px;
+        color: #1f2937;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "API Key";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        key-input := LineEdit {
+            input-type: InputType.password;
+            placeholder-text: "输入 API key（加密保存在本机）";
+            text <=> root.key-input;
+            edited(text) => { root.key-edited(text); }
+        }
+    }
+    key-status-label := Text {
+        text: "key 状态：" + root.key-status;
+        font-size: 11px;
+        color: #6b7280;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "模型名";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        model-input := LineEdit {
+            placeholder-text: "可选；留空用预设默认模型";
+            text <=> root.model-input;
+            edited(text) => { root.model-edited(text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "代理地址";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        proxy-input := LineEdit {
+            placeholder-text: "可选；如 http://127.0.0.1:7890";
+            text <=> root.proxy-input;
+            edited(text) => { root.proxy-edited(text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        primary-button := Button {
+            text: root.primary-label;
+            clicked => { root.primary-clicked(); }
+        }
+        test-connection-button := Button {
+            text: "测试连接";
+            clicked => { root.test-connection(); }
+        }
+    }
+    connection-summary-label := Text {
+        visible: root.connection-summary != "";
+        text: root.connection-summary;
+        font-size: 12px;
+        font-weight: 700;
+        color: root.connection-passed ? #166534 : #b91c1c;
+        wrap: word-wrap;
+    }
+    connection-detail-label := Text {
+        visible: root.connection-detail != "";
+        text: root.connection-detail;
+        font-size: 11px;
+        color: #6b7280;
+        wrap: word-wrap;
+    }
+    feedback-label := Text {
+        visible: root.feedback != "";
+        text: root.feedback;
+        font-size: 11px;
+        color: root.feedback-color;
+    }
+}
+
 // ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
 
 export component AppWindow inherits Window {
@@ -164,6 +297,7 @@ export component AppWindow inherits Window {
     in property <bool> onboarding-visible;
     in property <OnboardingStepKind> onboarding-step;
     in property <string> product-tagline;
+    in property <string> onboarding-skip-hint;
     in property <[ProviderOptionData]> providers;
     in property <string> selected-provider;
     // 选中服务商的显示名（来自核心预设 label，由绑定层计算）
@@ -770,102 +904,26 @@ export component AppWindow inherits Window {
                     font-weight: 700;
                     color: #374151;
                 }
-                HorizontalLayout {
-                    spacing: 4px;
-                    Text {
-                        text: "服务商";
-                        font-size: 12px;
-                        color: #555;
-                        vertical-alignment: center;
-                    }
-                    for p in root.providers: Button {
-                        text: p.label;
-                        clicked => { root.settings-select-provider(p.id); }
-                    }
-                }
-                Text {
-                    text: "已选服务商：" + root.selected-provider-label;
-                    font-size: 11px;
-                    color: #1f2937;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "API Key";
-                        font-size: 12px;
-                        color: #555;
-                        vertical-alignment: center;
-                    }
-                    settings-key-input := LineEdit {
-                        input-type: InputType.password;
-                        placeholder-text: "输入 API key（加密保存在本机）";
-                        text <=> root.key-input;
-                        edited(text) => { root.settings-key-edited(text); }
-                    }
-                }
-                key-status-label := Text {
-                    text: "key 状态：" + root.key-status;
-                    font-size: 11px;
-                    color: #6b7280;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "模型名";
-                        font-size: 12px;
-                        color: #555;
-                        vertical-alignment: center;
-                    }
-                    settings-model-input := LineEdit {
-                        placeholder-text: "可选；留空用预设默认模型";
-                        text <=> root.model-input;
-                        edited(text) => { root.settings-model-edited(text); }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "代理地址";
-                        font-size: 12px;
-                        color: #555;
-                        vertical-alignment: center;
-                    }
-                    settings-proxy-input := LineEdit {
-                        placeholder-text: "可选；如 http://127.0.0.1:7890";
-                        text <=> root.proxy-input;
-                        edited(text) => { root.settings-proxy-edited(text); }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    save-settings-button := Button {
-                        text: "保存";
-                        clicked => { root.settings-save(); }
-                    }
-                    settings-test-connection-button := Button {
-                        text: "测试连接";
-                        clicked => { root.settings-test-connection(); }
-                    }
-                }
-                connection-summary-label := Text {
-                    visible: root.connection-summary != "";
-                    text: root.connection-summary;
-                    font-size: 12px;
-                    font-weight: 700;
-                    color: root.connection-passed ? #166534 : #b91c1c;
-                }
-                connection-detail-label := Text {
-                    visible: root.connection-detail != "";
-                    text: root.connection-detail;
-                    font-size: 11px;
-                    color: #6b7280;
-                    wrap: word-wrap;
-                }
-                settings-feedback-label := Text {
-                    visible: root.settings-feedback != "";
-                    text: root.settings-feedback;
-                    font-size: 11px;
-                    color: #166534;
+                settings-form := AiConfigPanel {
+                    spacing: 10px;
+                    providers: root.providers;
+                    selected-provider-label: root.selected-provider-label;
+                    show-selected-provider: true;
+                    key-input <=> root.key-input;
+                    model-input <=> root.model-input;
+                    proxy-input <=> root.proxy-input;
+                    key-status: root.key-status;
+                    primary-label: "保存";
+                    connection-summary: root.connection-summary;
+                    connection-detail: root.connection-detail;
+                    connection-passed: root.connection-passed;
+                    feedback: root.settings-feedback;
+                    select-provider(id) => { root.settings-select-provider(id); }
+                    key-edited(text) => { root.settings-key-edited(text); }
+                    model-edited(text) => { root.settings-model-edited(text); }
+                    proxy-edited(text) => { root.settings-proxy-edited(text); }
+                    primary-clicked => { root.settings-save(); }
+                    test-connection => { root.settings-test-connection(); }
                 }
                 // 数据：清空历史（S4，二次确认后执行并反馈）
                 Text {
@@ -962,7 +1020,7 @@ export component AppWindow inherits Window {
                 if root.onboarding-step == OnboardingStepKind.welcome: VerticalLayout {
                     spacing: 12px;
                     onboarding-skip-hint := Text {
-                        text: "首次使用可以先配置 AI（填入自己的 API key，加密保存在本机）；也可以先跳过，以本地模式直接使用，之后随时可在设置里配置。";
+                        text: root.onboarding-skip-hint;
                         font-size: 12px;
                         color: #6b7280;
                         wrap: word-wrap;
@@ -981,98 +1039,27 @@ export component AppWindow inherits Window {
                 }
                 if root.onboarding-step == OnboardingStepKind.configure: VerticalLayout {
                     spacing: 8px;
-                    HorizontalLayout {
-                        spacing: 4px;
-                        Text {
-                            text: "服务商";
-                            font-size: 12px;
-                            color: #555;
-                            vertical-alignment: center;
-                        }
-                        for p in root.providers: Button {
-                            text: p.label;
-                            clicked => { root.settings-select-provider(p.id); }
-                        }
-                    }
-                    HorizontalLayout {
+                    onboarding-form := AiConfigPanel {
                         spacing: 8px;
-                        Text {
-                            text: "API Key";
-                            font-size: 12px;
-                            color: #555;
-                            vertical-alignment: center;
-                        }
-                        onboarding-key-input := LineEdit {
-                            input-type: InputType.password;
-                            placeholder-text: "输入 API key（加密保存在本机）";
-                            text <=> root.key-input;
-                            edited(text) => { root.settings-key-edited(text); }
-                        }
-                    }
-                    Text {
-                        text: "key 状态：" + root.key-status;
-                        font-size: 11px;
-                        color: #6b7280;
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: "模型名";
-                            font-size: 12px;
-                            color: #555;
-                            vertical-alignment: center;
-                        }
-                        onboarding-model-input := LineEdit {
-                            placeholder-text: "可选；留空用预设默认模型";
-                            text <=> root.model-input;
-                            edited(text) => { root.settings-model-edited(text); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: "代理地址";
-                            font-size: 12px;
-                            color: #555;
-                            vertical-alignment: center;
-                        }
-                        onboarding-proxy-input := LineEdit {
-                            placeholder-text: "可选；如 http://127.0.0.1:7890";
-                            text <=> root.proxy-input;
-                            edited(text) => { root.settings-proxy-edited(text); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        onboarding-finish-button := Button {
-                            text: "保存并进入";
-                            clicked => { root.onboarding-finish(); }
-                        }
-                        onboarding-test-connection-button := Button {
-                            text: "测试连接";
-                            clicked => { root.settings-test-connection(); }
-                        }
-                    }
-                    onboarding-connection-summary-label := Text {
-                        visible: root.connection-summary != "";
-                        text: root.connection-summary;
-                        font-size: 12px;
-                        font-weight: 700;
-                        color: root.connection-passed ? #166534 : #b91c1c;
-                        wrap: word-wrap;
-                    }
-                    onboarding-connection-detail-label := Text {
-                        visible: root.connection-detail != "";
-                        text: root.connection-detail;
-                        font-size: 11px;
-                        color: #6b7280;
-                        wrap: word-wrap;
-                    }
-                    Text {
-                        visible: root.settings-feedback != "";
-                        text: root.settings-feedback;
-                        font-size: 11px;
-                        color: #b91c1c;
+                        providers: root.providers;
+                        selected-provider-label: root.selected-provider-label;
+                        show-selected-provider: false;
+                        key-input <=> root.key-input;
+                        model-input <=> root.model-input;
+                        proxy-input <=> root.proxy-input;
+                        key-status: root.key-status;
+                        primary-label: "保存并进入";
+                        connection-summary: root.connection-summary;
+                        connection-detail: root.connection-detail;
+                        connection-passed: root.connection-passed;
+                        feedback: root.settings-feedback;
+                        feedback-color: #b91c1c;
+                        select-provider(id) => { root.settings-select-provider(id); }
+                        key-edited(text) => { root.settings-key-edited(text); }
+                        model-edited(text) => { root.settings-model-edited(text); }
+                        proxy-edited(text) => { root.settings-proxy-edited(text); }
+                        primary-clicked => { root.onboarding-finish(); }
+                        test-connection => { root.settings-test-connection(); }
                     }
                 }
             }

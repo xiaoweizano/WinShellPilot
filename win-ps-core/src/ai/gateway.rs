@@ -113,6 +113,14 @@ impl GatewayConfig {
             api_key,
         }
     }
+
+    /// 是否构成「AI 已配置」：provider 是内置预设且 key 非空（与
+    /// `AiGateway::from_config` 装配 provider 的条件同源；界面层与测试
+    /// 共用这一判定，不各自重写）。
+    pub fn is_configured(&self) -> bool {
+        provider_preset(&self.provider_id).is_some()
+            && self.api_key.as_deref().is_some_and(|k| !k.is_empty())
+    }
 }
 
 /// AI 网关：prompt 编排 + 请求阶段重试 + 结构化解析。
