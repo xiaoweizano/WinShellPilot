@@ -43,6 +43,12 @@ export struct FixData {
     explanation: string,
 }
 
+export struct TabData {
+    title: string,
+    index: int,
+    active: bool,
+}
+
 // ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
 
 export component AppWindow inherits Window {
@@ -71,6 +77,8 @@ export component AppWindow inherits Window {
     in property <bool> diagnosis-unavailable;
     in property <bool> diagnosis-visible;
     in property <[FixData]> diagnosis-fixes;
+    in property <[TabData]> tabs;
+    in property <int> pending-close-tab-index;
 
     callback submit-input();
     callback toggle-mode();
@@ -82,10 +90,61 @@ export component AppWindow inherits Window {
     callback suggestion-select(int);
     callback execute-fix(int);
     callback retry-generation();
+    callback select-tab(int);
+    callback new-tab();
+    callback close-tab(int);
+    callback confirm-close(bool);
 
     in property <string> generating-hint;
 
     VerticalLayout {
+        // 标签栏（S6/S7：多标签会话；关闭执行中标签需确认）
+        HorizontalLayout {
+            height: 32px;
+            spacing: 4px;
+            padding: 4px;
+            alignment: start;
+            for tab in tabs: Rectangle {
+                width: 110px;
+                background: tab.active ? #dbeafe : #e5e7eb;
+                border-radius: 4px;
+                TouchArea {
+                    clicked => { root.select-tab(tab.index); }
+                }
+                Text {
+                    text: tab.title;
+                    font-size: 11px;
+                    color: #1f2937;
+                    x: 8px;
+                    width: parent.width - 26px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle {
+                    x: parent.width - 18px;
+                    y: 5px;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 3px;
+                    Text {
+                        text: "×";
+                        font-size: 11px;
+                        color: #6b7280;
+                        height: parent.height;
+                        horizontal-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => { root.close-tab(tab.index); }
+                    }
+                }
+            }
+            Rectangle { }
+            Button {
+                text: "+ 新标签";
+                clicked => { root.new-tab(); }
+            }
+        }
         HorizontalLayout {
             // 左主区
             VerticalLayout {
@@ -499,6 +558,39 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Button { text: "仍要执行"; clicked => { root.confirm-execute(); } }
                     Button { text: "取消"; clicked => { root.cancel-execute(); } }
+                }
+            }
+        }
+    }
+
+    // 标签关闭确认（S7：关闭执行中标签需确认，中止后历史以已中止记录）
+    Rectangle {
+        visible: root.pending-close-tab-index >= 0;
+        background: #00000066;
+        Rectangle {
+            width: 380px;
+            height: 150px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "确认关闭标签";
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: "该标签还有正在执行的命令，关闭将中止执行（历史记录为已中止）。";
+                    font-size: 12px;
+                    color: #555;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "中止并关闭"; clicked => { root.confirm-close(true); } }
+                    Button { text: "取消"; clicked => { root.confirm-close(false); } }
                 }
             }
         }

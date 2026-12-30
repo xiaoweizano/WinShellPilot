@@ -128,6 +128,30 @@ fn main() {
     }
     {
         let controller = Arc::clone(&controller);
+        app.on_select_tab(move |index| {
+            controller.select_tab(index as usize);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_new_tab(move || {
+            controller.new_tab();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_close_tab(move |index| {
+            controller.close_tab(index as usize);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_confirm_close(move |close| {
+            controller.confirm_close_tab(close);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
         app.on_execute_card(move |card_id| {
             controller.execute_card(card_id as u64);
         });
@@ -304,6 +328,27 @@ fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
             .collect::<Vec<_>>(),
     )));
     app.set_suggestion_index(controller.active_suggestion_index() as i32);
+    // 标签栏与关闭确认（S6/S7）
+    let active_index = controller.active_index();
+    let tab_count = controller.tab_count();
+    app.set_tabs(ModelRc::new(VecModel::from(
+        (0..tab_count)
+            .map(|i| {
+                let tab = controller.tab(i).unwrap_or_else(|| controller.active_tab().unwrap());
+                TabData {
+                    title: tab.title.clone().into(),
+                    index: i as i32,
+                    active: i == active_index,
+                }
+            })
+            .collect::<Vec<_>>(),
+    )));
+    app.set_pending_close_tab_index(
+        controller
+            .pending_close_tab()
+            .map(|i| i as i32)
+            .unwrap_or(-1),
+    );
     let mode_hint = match controller.mode() {
         win_ps_ui::InputMode::Ai => "Enter 交给 AI",
         win_ps_ui::InputMode::Command => "Enter 经安全闸门执行",

@@ -232,6 +232,8 @@ struct Inner {
     executor_seq: u64,
     /// 提示查询请求代号（防抖取消旧查询用）。
     suggest_seq: u64,
+    /// 待确认关闭的标签索引（S7：关闭执行中标签需确认）。
+    pending_close: Option<usize>,
     listeners: Vec<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -260,6 +262,7 @@ impl Controller {
                 executors: HashMap::new(),
                 executor_seq: 0,
                 suggest_seq: 0,
+                pending_close: None,
                 listeners: Vec::new(),
             })),
             engine: config.engine,
@@ -450,6 +453,77 @@ impl Controller {
                 g.active = index;
             }
         });
+    }
+
+    /// 待确认关闭的标签索引（S7：关闭执行中标签需确认）。
+    pub fn pending_close_tab(&self) -> Option<usize> {
+        self.inner.lock().expect("controller lock").pending_close
+    }
+
+    /// 关闭标签（S7）：有执行中任务时进入待确认（不立即移除）；
+    /// 否则直接移除。只剩一个标签时移除后补一个新的保持至少一个。
+    pub fn close_tab(&self, index: usize) {
+        let executing = {
+            let g = self.inner.lock().expect("controller lock");
+            g.tabs.get(index).map(|t| t.executing).unwrap_or(false)
+        };
+        if executing {
+            apply(&self.inner, |g| {
+                if index < g.tabs.len() {
+                    g.pending_close = Some(index);
+                }
+            });
+            return;
+        }
+        self.remove_tab(index);
+    }
+
+    /// 关闭确认（S7）：close=true 中止该标签执行中任务并移除标签；
+    /// close=false 取消关闭。执行中止的历史由核心执行器以已中止写入。
+    pub fn confirm_close_tab(&self, close: bool) {
+        let index = {
+            let mut g = self.inner.lock().expect("controller lock");
+            g.pending_close.take()
+        };
+        if !close {
+            return;
+        }
+        let Some(index) = index else {
+            return;
+        };
+        // 中止该标签的执行任务（若仍在跑；abort 异步完成，历史由核心写入）
+        let aborter = {
+            let mut g = self.inner.lock().expect("controller lock");
+            g.executors.remove(&index).map(|(_, a)| a)
+        };
+        if let Some(aborter) = aborter {
+            self.runtime.spawn(async move {
+                aborter.abort().await;
+            });
+        }
+        self.remove_tab(index);
+    }
+
+    /// 移除标签：调整执行句柄与活动索引；标签全部关闭时补一个新标签。
+    fn remove_tab(&self, index: usize) {
+        apply(&self.inner, |g| {
+            if index >= g.tabs.len() {
+                return;
+            }
+            g.tabs.remove(index);
+            let mut adjusted = HashMap::new();
+            for (i, v) in std::mem::take(&mut g.executors) {
+                let new_i = if i > index { i - 1 } else { i };
+                adjusted.insert(new_i, v);
+            }
+            g.executors = adjusted;
+            if g.active >= g.tabs.len() {
+                g.active = g.tabs.len().saturating_sub(1);
+            }
+        });
+        if self.tab_count() == 0 {
+            self.new_tab();
+        }
     }
 
     // ---------- AI 生成流（任务 2.1，S1） ----------

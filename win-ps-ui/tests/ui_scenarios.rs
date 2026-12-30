@@ -399,6 +399,96 @@ async fn s5_interruption_keeps_partial_and_retry_regenerates() {
     assert!(cards[0].partial.is_empty());
 }
 
+/// S6 THEN：多标签会话相互独立——各自的工作目录与输出区、历史互不干扰。
+#[tokio::test]
+async fn s6_tabs_have_independent_sessions() {
+    let (controller, _mock, _history) = common::make_controller_with_history(vec![]);
+
+    // 标签 0 切到 C:\Windows（Set-Location 不在安全白名单，fail-safe 需确认；
+    // 模拟已确认执行）
+    controller.select_tab(0);
+    controller.execute_command("Set-Location 'C:\\Windows'", CommandSource::User, true, None);
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .tab(0)
+            .map(|t| t.cwd_label.contains("Windows"))
+            .unwrap_or(false)
+    })
+    .await;
+
+    // 新建标签 1（自动激活）并切到 C:\：工作目录独立
+    controller.new_tab();
+    assert_eq!(controller.tab_count(), 2);
+    controller.execute_command("Set-Location 'C:\\'", CommandSource::User, true, None);
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .tab(1)
+            .map(|t| t.cwd_label == "C:\\")
+            .unwrap_or(false)
+    })
+    .await;
+
+    // 各自状态独立：标签 0 仍在 Windows、标签 1 在 C:\，会话 id 不同
+    let tab0 = controller.tab(0).unwrap();
+    let tab1 = controller.tab(1).unwrap();
+    assert!(
+        tab0.cwd_label.contains("Windows"),
+        "标签 0 工作目录应独立保持：{}",
+        tab0.cwd_label
+    );
+    assert_eq!(tab1.cwd_label, "C:\\");
+    assert_ne!(tab0.session_id, tab1.session_id, "每标签独立核心会话");
+}
+
+/// S7 THEN：关闭执行中标签需确认（不立即移除）；确认后中止执行、
+/// 移除标签，历史以已中止记录；取消关闭则标签保留。
+#[tokio::test]
+async fn s7_close_executing_tab_requires_confirmation_and_aborts() {
+    use win_ps_core::history::ExecutionStatus;
+
+    let (controller, _mock, history) = common::make_controller_with_history(vec![]);
+
+    // 标签 0 执行长任务（Start-Sleep 不在白名单，模拟已确认）
+    controller.execute_command("Start-Sleep -Seconds 30", CommandSource::User, true, None);
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .tab(0)
+            .map(|t| t.executing)
+            .unwrap_or(false)
+    })
+    .await;
+
+    // 关闭执行中标签：进入待确认，标签不移除
+    controller.close_tab(0);
+    assert_eq!(controller.pending_close_tab(), Some(0), "应弹出关闭确认");
+    assert_eq!(controller.tab_count(), 1, "确认前标签不移除");
+
+    // 取消关闭：标签保留，待确认清空
+    controller.confirm_close_tab(false);
+    assert_eq!(controller.pending_close_tab(), None);
+    assert_eq!(controller.tab_count(), 1);
+
+    // 再关闭并确认：中止任务、移除标签（补新标签保持至少一个）
+    controller.close_tab(0);
+    assert_eq!(controller.pending_close_tab(), Some(0));
+    controller.confirm_close_tab(true);
+    assert_eq!(controller.pending_close_tab(), None);
+    assert_eq!(controller.tab_count(), 1, "移除后补一个新标签");
+
+    // 历史：被中止的任务以已中止状态记录（核心执行器写入，异步完成）
+    wait_for(Duration::from_secs(30), || {
+        history
+            .recent(None, 50)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .any(|e| e.status == ExecutionStatus::Aborted && e.command.contains("Start-Sleep"))
+            })
+            .unwrap_or(false)
+    })
+    .await;
+}
+
 /// S10 THEN：模式切换决定 Enter 行为——「AI 需求」模式回车进入 AI 生成命令
 /// 卡片；切到「命令」模式回车同一输入经安全闸门直接执行。
 #[tokio::test]

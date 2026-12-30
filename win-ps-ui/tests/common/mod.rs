@@ -136,6 +136,29 @@ pub fn make_controller(
     make_controller_with_suggest(script, MockSuggestSource::new(vec![]))
 }
 
+/// 装配测试控制器并额外返回历史库（S7 断言全局历史 aborted 记录用）。
+pub fn make_controller_with_history(
+    script: Vec<Result<Vec<String>, AiError>>,
+) -> (Arc<Controller>, Arc<MockProvider>, Arc<win_ps_core::history::HistoryStore>) {
+    let dir = temp_dir("controller");
+    let history = Arc::new(
+        win_ps_core::HistoryStore::open(&dir.join("history.db")).expect("history store"),
+    );
+    let engine = Arc::new(win_ps_core::CoreEngine::new(
+        cached_shell(),
+        Arc::clone(&history),
+    ));
+    let (gateway, mock) = mock_gateway(script);
+    let controller = Arc::new(Controller::new(ControllerConfig {
+        engine,
+        gateway: Arc::new(gateway),
+        runtime: tokio::runtime::Handle::current(),
+        suggest_source: MockSuggestSource::new(vec![]),
+    }));
+    controller.new_tab();
+    (controller, mock, history)
+}
+
 /// 装配测试控制器并注入指定提示源。
 pub fn make_controller_with_suggest(
     script: Vec<Result<Vec<String>, AiError>>,
