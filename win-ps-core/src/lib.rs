@@ -7,6 +7,7 @@
 
 pub mod ai;
 pub mod classify;
+pub mod diagnose;
 pub mod encoding;
 pub mod error;
 pub mod executor;
@@ -24,6 +25,7 @@ pub use ai::{
     RequestFailureKind, SharedProvider,
 };
 pub use classify::{classify, Classification, RiskLevel};
+pub use diagnose::{route_diagnosis, LocalDiagnosis, RoutedDiagnosis};
 pub use encoding::{decode_output, UTF8_FORCE_PREFIX};
 pub use error::{CoreError, Result};
 pub use executor::{
