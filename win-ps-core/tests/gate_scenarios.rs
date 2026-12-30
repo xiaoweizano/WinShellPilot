@@ -1,7 +1,7 @@
 //! safety-gate 场景测试：S9（危险类别分级）、S10（fail-safe 与复合命令）。
 //! 2.2/2.3 完成后 S6/S7/S8/S14 也在本文件。
 
-use win_ps_core::classify;
+use win_ps_core::classify::{classify, consequence_template};
 use win_ps_core::RiskLevel;
 
 /// S9 THEN：删除目录树命令的分级不低于「需确认」（实际判危险）。
@@ -56,4 +56,30 @@ fn s10_quoted_separators_do_not_split() {
 fn s9_network_download_is_needs_confirmation() {
     let c = classify("Invoke-WebRequest https://example.com/file.zip -OutFile file.zip");
     assert_eq!(c.level, RiskLevel::NeedsConfirmation);
+}
+
+// ==================== S14：分级后果文案模板 ====================
+
+/// S14 THEN：请求「需确认」与「危险」分级，返回各自类别的固定中文后果模板。
+#[test]
+fn s14_consequence_templates_are_fixed_chinese_per_level() {
+    let needs = consequence_template(RiskLevel::NeedsConfirmation);
+    let danger = consequence_template(RiskLevel::Dangerous);
+
+    // 各自类别、非空、中文、彼此不同
+    assert!(!needs.is_empty());
+    assert!(!danger.is_empty());
+    assert_ne!(needs, danger);
+    assert!(needs.contains("修改"), "needs template: {needs}");
+    assert!(danger.contains("删除"), "danger template: {danger}");
+
+    // 同一级别重复请求返回同一固定文案
+    assert_eq!(needs, consequence_template(RiskLevel::NeedsConfirmation));
+    assert_eq!(danger, consequence_template(RiskLevel::Dangerous));
+
+    // 安全级也有固定文案（弹窗/提示复用）
+    let safe = consequence_template(RiskLevel::Safe);
+    assert!(!safe.is_empty());
+    assert_ne!(safe, needs);
+    assert_ne!(safe, danger);
 }

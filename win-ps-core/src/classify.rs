@@ -399,6 +399,21 @@ fn is_safe(name: &str) -> bool {
     EXACT.contains(&name)
 }
 
+/// 分级类别对应的固定中文后果模板文案（供确认弹窗直接展示，spec S14）。
+pub fn consequence_template(level: RiskLevel) -> &'static str {
+    match level {
+        RiskLevel::Safe => {
+            "该命令为只读查询，不会修改你的文件或系统设置，可直接执行。"
+        }
+        RiskLevel::NeedsConfirmation => {
+            "该命令会修改系统状态或你的数据（如创建/覆盖文件、下载内容、启动程序）。\n请确认后执行；如有疑问，先查看命令解释。"
+        }
+        RiskLevel::Dangerous => {
+            "该命令可能删除文件/目录、更改系统设置或造成不可逆损失。\n务必确认命令内容与目标路径无误后再执行。"
+        }
+    }
+}
+
 /// 单段分级：危险优先 → 安全白名单 → 显式需确认 → fail-safe 默认。
 fn classify_segment(segment: &str) -> (RiskLevel, Option<&'static str>) {
     let Some(head) = head_token(segment) else {
