@@ -416,6 +416,229 @@ async fn s7_close_executing_tab_requires_confirmation_and_aborts() {
     .await;
 }
 
+/// S6/S7 补充（P1-5）：AI 生成途中切到别的标签——生成的卡片落在发起请求的
+/// 标签（不落到切过去的标签），原标签的生成指示也正常收起。
+#[tokio::test]
+async fn s6_ai_generation_lands_in_originating_tab() {
+    let (controller, _mock) = make_controller(vec![Ok(vec![GOOD_JSON.to_string()])]);
+
+    // 标签 A 发起中文需求，立刻新建标签 B（切换活动标签）
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    controller.new_tab();
+    assert_eq!(controller.active_index(), 1, "新建标签后活动标签是 B");
+
+    // 等生成任务完成：卡片落在标签 A，B 不受影响
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .tab(0)
+            .map(|t| !t.generating && !t.cards.is_empty())
+            .unwrap_or(false)
+    })
+    .await;
+    let tab_a = controller.tab(0).unwrap();
+    assert_eq!(tab_a.cards.len(), 1, "卡片应落在发起请求的标签 A");
+    assert_eq!(tab_a.cards[0].command, "netstat -ano | findstr :80");
+    let tab_b = controller.tab(1).unwrap();
+    assert!(tab_b.cards.is_empty(), "切过去的标签 B 不应出现卡片");
+    assert!(!tab_b.generating, "标签 B 不应显示生成中");
+}
+
+/// S6/S7 补充（P1-5）：提示候选的防抖回调写回发起输入的标签，不写到当时
+/// 活动的其他标签。
+#[tokio::test]
+async fn s6_suggestion_response_lands_in_originating_tab() {
+    use win_ps_ui::InputMode;
+
+    let mock_source = common::MockSuggestSource::new(vec![win_ps_ui::SuggestionItem {
+        text: "Get-Process".into(),
+        description: "获取正在运行的进程列表".into(),
+        detail: String::new(),
+    }]);
+    let (controller, _mock) = make_controller_with_suggest(vec![], mock_source);
+    controller.set_mode(InputMode::Command);
+
+    // 标签 A 输入前缀（防抖查询未返回）后立刻切到新标签 B
+    controller.input_changed("Get-Proc");
+    controller.new_tab();
+
+    // 等防抖查询写回：候选应写到发起的标签 A，不写到切过去的标签 B
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .tab(0)
+            .map(|t| !t.suggestions.is_empty())
+            .unwrap_or(false)
+    })
+    .await;
+    let tab_b = controller.tab(1).unwrap();
+    assert!(tab_b.suggestions.is_empty(), "候选不应写到切过去的标签 B");
+    assert_eq!(controller.tab(0).unwrap().suggestions[0].text, "Get-Process");
+}
+
+/// S7 补充（P1-6）：关闭活动标签之前的标签时，活动标签保持在原来的那个
+/// 标签上（不是滑到别的标签）。
+#[tokio::test]
+async fn s7_closing_tab_before_active_keeps_active_tab() {
+    let (controller, _mock) = make_controller(vec![]);
+    controller.new_tab();
+    controller.new_tab();
+    assert_eq!(controller.tab_count(), 3);
+    controller.select_tab(1);
+    let active_session = controller.tab(1).unwrap().session_id;
+
+    // 关闭活动标签之前的标签 0
+    controller.close_tab(0);
+    assert_eq!(controller.tab_count(), 2);
+    assert_eq!(controller.active_index(), 0, "活动标签下标随关闭前移一位");
+    assert_eq!(
+        controller.active_tab().unwrap().session_id,
+        active_session,
+        "仍停留在原活动标签（不是滑到下一个标签）"
+    );
+}
+
+/// S7 补充（P1-7①）：执行中的标签不是活动标签时，关闭排在它前面的空闲标签
+/// 不影响它的输出写入与完成状态（输出继续出现、阶段正常完成、executing 清掉）。
+#[tokio::test]
+async fn s7_closing_earlier_tab_keeps_running_command_output() {
+    let (controller, _mock) = make_controller(vec![]);
+    controller.new_tab(); // 标签 B（index 1）
+    controller.execute_command(
+        "Write-Output 'before-sleep'; Start-Sleep -Milliseconds 800; Write-Output 'after-sleep'",
+        CommandSource::User,
+        true,
+        None,
+    );
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .tab(1)
+            .map(|t| t.output_lines.iter().any(|l| l.contains("before-sleep")))
+            .unwrap_or(false)
+    })
+    .await;
+
+    // 关闭前面的空闲标签 A：B 成为 index 0，但执行中的输出仍应写给 B
+    controller.close_tab(0);
+    assert_eq!(controller.active_index(), 0);
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let tab = controller.active_tab().unwrap();
+    assert!(
+        tab.output_lines.iter().any(|line| line.contains("after-sleep")),
+        "关闭前面的标签后输出不应丢失：{:?}",
+        tab.output_lines
+    );
+    assert!(!tab.executing, "完成后 executing 应清掉");
+}
+
+/// S7 补充（P1-7②）：确认关闭执行中的标签后补出的新标签，不会被被中止
+/// 进程的收尾事件写成「已中止」。
+#[tokio::test]
+async fn s7_closed_executing_tab_abort_does_not_touch_replacement_tab() {
+    use win_ps_core::history::ExecutionStatus;
+
+    let (controller, _mock, history) = common::make_controller_with_history(vec![]);
+    controller.execute_command(
+        "Write-Output 'started'; Start-Sleep -Seconds 60",
+        CommandSource::User,
+        true,
+        None,
+    );
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .tab(0)
+            .map(|t| t.output_lines.iter().any(|l| l.contains("started")))
+            .unwrap_or(false)
+    })
+    .await;
+
+    // 确认关闭执行中的唯一标签：中止并移除，补出新标签
+    controller.close_tab(0);
+    assert_eq!(controller.pending_close_tab(), Some(0));
+    controller.confirm_close_tab(true);
+    assert_eq!(controller.tab_count(), 1, "移除后补一个新标签");
+    let replacement_session = controller.active_tab().unwrap().session_id;
+
+    // 等被中止进程退出、历史以已中止记录（收尾事件随后送达）
+    wait_for(Duration::from_secs(30), || {
+        history
+            .recent(None, 50)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .any(|e| e.status == ExecutionStatus::Aborted && e.command.contains("Start-Sleep"))
+            })
+            .unwrap_or(false)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let tab = controller.active_tab().unwrap();
+    assert_eq!(tab.session_id, replacement_session);
+    assert_eq!(
+        tab.output_phase,
+        OutputPhase::Idle,
+        "被中止标签的收尾事件不应写到补出的新标签"
+    );
+    assert!(!tab.executing);
+}
+
+/// S7 补充（P1-12）：确认弹窗期间（蒙层不拦截点击）又关掉了待确认标签之前
+/// 的标签：确认时仍删对标签并中止它（按稳定标签 id，不按下标）。
+#[tokio::test]
+async fn s7_confirm_close_targets_pending_tab_after_other_tab_closed() {
+    use win_ps_core::history::ExecutionStatus;
+
+    let (controller, _mock, history) = common::make_controller_with_history(vec![]);
+    controller.new_tab(); // 标签 B（index 1）
+    controller.new_tab(); // 标签 C（index 2）
+    controller.select_tab(1); // 活动标签 B
+    let b_session = controller.tab(1).unwrap().session_id;
+
+    // B 执行长任务；点 B 的 × → 进入待确认（不立即移除）
+    controller.execute_command(
+        "Write-Output 'started'; Start-Sleep -Seconds 60",
+        CommandSource::User,
+        true,
+        None,
+    );
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .tab(1)
+            .map(|t| t.output_lines.iter().any(|l| l.contains("started")))
+            .unwrap_or(false)
+    })
+    .await;
+    controller.close_tab(1);
+    assert_eq!(controller.pending_close_tab(), Some(1), "应弹出关闭确认");
+
+    // 确认弹窗期间关掉 B 之前的空闲标签 A：待确认仍指向原标签 B（现 index 0）
+    controller.close_tab(0);
+    assert_eq!(controller.tab_count(), 2);
+    assert_eq!(
+        controller.pending_close_tab(),
+        Some(0),
+        "待确认关闭仍指向原标签 B（下标随关闭前移）"
+    );
+
+    // 点「中止并关闭」：删掉 B 并中止 B 的执行，C 保留不受影响
+    controller.confirm_close_tab(true);
+    assert_eq!(controller.tab_count(), 1, "应删掉待确认的标签 B，只剩 C");
+    let rest = controller.active_tab().unwrap();
+    assert_ne!(rest.session_id, b_session, "删掉的是 B，不是 C");
+    assert!(!rest.executing, "C 不应处于执行中");
+    assert_eq!(rest.output_phase, OutputPhase::Idle);
+    wait_for(Duration::from_secs(30), || {
+        history
+            .recent(None, 50)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .any(|e| e.status == ExecutionStatus::Aborted && e.command.contains("Start-Sleep"))
+            })
+            .unwrap_or(false)
+    })
+    .await;
+}
+
 /// S10 THEN：模式切换决定 Enter 行为——「AI 需求」模式回车进入 AI 生成命令
 /// 卡片；切到「命令」模式回车同一输入经安全闸门直接执行。
 #[tokio::test]

@@ -169,6 +169,9 @@ pub struct DiagnosisView {
 /// 一个标签页的 UI 状态。
 #[derive(Debug, Clone)]
 pub struct TabState {
+    /// 稳定标签 id（进程内自增，不随其他标签的关闭而变）：异步任务与
+    /// 关闭确认都按它定位标签，不用会变动的列表下标。
+    pub id: u64,
     pub session_id: String,
     pub title: String,
     /// 当前工作目录展示（会话状态只读查询）。
@@ -234,15 +237,35 @@ struct Inner {
     mode: InputMode,
     input_text: String,
     next_card_id: u64,
-    /// 每个标签的执行中止句柄 + 代次（停止入口与关闭标签中止任务，S7/S8；
-    /// 代次防止旧执行收尾时误删新执行的句柄）。
-    executors: HashMap<usize, (u64, Aborter)>,
+    /// 下一个标签的稳定 id（自增，永不复用）。
+    next_tab_id: u64,
+    /// 每个标签的执行中止句柄 + 代次，以稳定标签 id 为键（停止入口与关闭标签
+    /// 中止任务，S7/S8；代次防止旧执行收尾时误删新执行的句柄）。
+    executors: HashMap<u64, (u64, Aborter)>,
     executor_seq: u64,
     /// 提示查询请求代号（防抖取消旧查询用）。
     suggest_seq: u64,
-    /// 待确认关闭的标签索引（S7：关闭执行中标签需确认）。
-    pending_close: Option<usize>,
+    /// 待确认关闭的标签 id（S7：关闭执行中标签需确认；按稳定 id 存，
+    /// 确认时不会因其他标签被关而删错标签）。
+    pending_close: Option<u64>,
     listeners: Vec<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl Inner {
+    /// 稳定标签 id → 当前列表下标（标签顺序会随关闭变化，id 不变）。
+    fn tab_index_of(&self, tab_id: u64) -> Option<usize> {
+        self.tabs.iter().position(|t| t.id == tab_id)
+    }
+
+    /// 按稳定标签 id 取标签（可写）。
+    fn tab_mut(&mut self, tab_id: u64) -> Option<&mut TabState> {
+        self.tabs.iter_mut().find(|t| t.id == tab_id)
+    }
+
+    /// 当前活动标签的稳定 id。
+    fn active_tab_id(&self) -> Option<u64> {
+        self.tabs.get(self.active).map(|t| t.id)
+    }
 }
 
 /// 锁内改状态，锁外通知（监听者可安全回读快照）。
@@ -267,6 +290,7 @@ impl Controller {
                 mode: InputMode::Ai,
                 input_text: String::new(),
                 next_card_id: 0,
+                next_tab_id: 0,
                 executors: HashMap::new(),
                 executor_seq: 0,
                 suggest_seq: 0,
@@ -327,10 +351,10 @@ impl Controller {
             return;
         }
         let prefix = text.trim().to_string();
-        let generation = {
+        let (generation, tab_id) = {
             let mut g = self.inner.lock().expect("controller lock");
             g.suggest_seq += 1;
-            g.suggest_seq
+            (g.suggest_seq, g.active_tab_id())
         };
         let source = Arc::clone(&self.suggest_source);
         let inner = Arc::clone(&self.inner);
@@ -345,7 +369,8 @@ impl Controller {
                 return;
             }
             apply(&inner, |g| {
-                let Some(tab) = g.tabs.get_mut(g.active) else {
+                // 写回发起输入的标签（按稳定标签 id，不按会变动的 active 下标）
+                let Some(tab) = tab_id.and_then(|id| g.tab_mut(id)) else {
                     return;
                 };
                 tab.suggestions = items;
@@ -445,7 +470,10 @@ impl Controller {
         let session_id = self.engine.create_session();
         apply(&self.inner, |g| {
             let index = g.tabs.len() + 1;
+            let tab_id = g.next_tab_id;
+            g.next_tab_id += 1;
             g.tabs.push(TabState {
+                id: tab_id,
                 session_id,
                 title: format!("标签 {index}"),
                 cwd_label: "默认目录".into(),
@@ -464,81 +492,96 @@ impl Controller {
                 diagnosis: None,
             });
             g.active = g.tabs.len() - 1;
+            // 切到新标签：之前挂起的关闭确认请求不再有效
+            g.pending_close = None;
         });
     }
 
-    /// 切换激活标签。
+    /// 切换激活标签（切走时取消挂起的关闭确认请求）。
     pub fn select_tab(&self, index: usize) {
         apply(&self.inner, |g| {
             if index < g.tabs.len() {
+                if g.active != index {
+                    g.pending_close = None;
+                }
                 g.active = index;
             }
         });
     }
 
-    /// 待确认关闭的标签索引（S7：关闭执行中标签需确认）。
+    /// 待确认关闭的标签下标（S7：关闭执行中标签需确认；由稳定 id 换算为
+    /// 当前列表下标，供界面定位确认弹窗对应的标签）。
     pub fn pending_close_tab(&self) -> Option<usize> {
-        self.inner.lock().expect("controller lock").pending_close
+        let g = self.inner.lock().expect("controller lock");
+        g.pending_close.and_then(|tab_id| g.tab_index_of(tab_id))
     }
 
     /// 关闭标签（S7）：有执行中任务时进入待确认（不立即移除）；
     /// 否则直接移除。只剩一个标签时移除后补一个新的保持至少一个。
     pub fn close_tab(&self, index: usize) {
-        let executing = {
+        let tab_id = {
             let g = self.inner.lock().expect("controller lock");
-            g.tabs.get(index).map(|t| t.executing).unwrap_or(false)
-        };
-        if executing {
-            apply(&self.inner, |g| {
-                if index < g.tabs.len() {
-                    g.pending_close = Some(index);
+            match g.tabs.get(index) {
+                Some(tab) if tab.executing => tab.id,
+                Some(tab) => {
+                    let tab_id = tab.id;
+                    drop(g);
+                    self.remove_tab(tab_id);
+                    return;
                 }
-            });
-            return;
-        }
-        self.remove_tab(index);
+                None => return,
+            }
+        };
+        apply(&self.inner, |g| {
+            g.pending_close = Some(tab_id);
+        });
     }
 
     /// 关闭确认（S7）：close=true 中止该标签执行中任务并移除标签；
     /// close=false 取消关闭。执行中止的历史由核心执行器以已中止写入。
+    /// 挂起的标签按稳定 id 记录：期间其他标签被关不影响本次确认的目标。
     pub fn confirm_close_tab(&self, close: bool) {
-        let index = {
+        let tab_id = {
             let mut g = self.inner.lock().expect("controller lock");
             g.pending_close.take()
         };
         if !close {
             return;
         }
-        let Some(index) = index else {
+        let Some(tab_id) = tab_id else {
             return;
         };
         // 中止该标签的执行任务（若仍在跑；abort 异步完成，历史由核心写入）
         let aborter = {
             let mut g = self.inner.lock().expect("controller lock");
-            g.executors.remove(&index).map(|(_, a)| a)
+            g.executors.remove(&tab_id).map(|(_, a)| a)
         };
         if let Some(aborter) = aborter {
             self.runtime.spawn(async move {
                 aborter.abort().await;
             });
         }
-        self.remove_tab(index);
+        self.remove_tab(tab_id);
     }
 
-    /// 移除标签：调整执行句柄与活动索引；标签全部关闭时补一个新标签。
-    fn remove_tab(&self, index: usize) {
+    /// 移除标签（按稳定标签 id）：调整活动索引与执行句柄；标签全部关闭时
+    /// 补一个新标签。
+    ///
+    /// 活动索引修正：关闭活动标签之前的标签时 active 减 1（保持原活动标签）；
+    /// 关闭活动标签本身或之后的标签时 active 不动（越界则夹回末尾）。
+    fn remove_tab(&self, tab_id: u64) {
         apply(&self.inner, |g| {
-            if index >= g.tabs.len() {
+            let Some(index) = g.tab_index_of(tab_id) else {
                 return;
-            }
+            };
             g.tabs.remove(index);
-            let mut adjusted = HashMap::new();
-            for (i, v) in std::mem::take(&mut g.executors) {
-                let new_i = if i > index { i - 1 } else { i };
-                adjusted.insert(new_i, v);
+            g.executors.remove(&tab_id);
+            if g.pending_close == Some(tab_id) {
+                g.pending_close = None;
             }
-            g.executors = adjusted;
-            if g.active >= g.tabs.len() {
+            if index < g.active {
+                g.active -= 1;
+            } else if g.active >= g.tabs.len() {
                 g.active = g.tabs.len().saturating_sub(1);
             }
         });
@@ -561,24 +604,30 @@ impl Controller {
         if request_text.is_empty() {
             return;
         }
+        // 发起时的标签：卡片落回这个标签（期间切标签也不会写错）
+        let tab_id = match self.inner.lock().expect("controller lock").active_tab_id() {
+            Some(id) => id,
+            None => return,
+        };
         let gateway = Arc::clone(&self.gateway);
         let inner = Arc::clone(&self.inner);
         self.runtime.spawn(async move {
             // 生成中：流式进度指示（任务 2.1「流式生成状态」）
             apply(&inner, |g| {
-                if let Some(tab) = g.tabs.get_mut(g.active) {
+                if let Some(tab) = g.tab_mut(tab_id) {
                     tab.generating = true;
                     tab.last_ai_request = Some(request_text.clone());
                 }
             });
             let outcome = gateway.generate_command(&request_text).await;
             apply(&inner, |g| {
-                let Some(tab) = g.tabs.get_mut(g.active) else {
+                let id = g.next_card_id;
+                g.next_card_id += 1;
+                let Some(tab) = g.tab_mut(tab_id) else {
+                    // 标签已关闭：生成结果丢弃（不会落到别的标签）
                     return;
                 };
                 tab.generating = false;
-                let id = g.next_card_id;
-                g.next_card_id += 1;
                 let card = match outcome {
                     Ok(GenerationOutcome::Ai(generated)) => Card {
                         id,
@@ -700,10 +749,10 @@ impl Controller {
         confirmed: bool,
         card_id: Option<u64>,
     ) {
-        let (session_id, tab_index) = {
+        let (session_id, tab_id) = {
             let g = self.inner.lock().expect("controller lock");
             match g.tabs.get(g.active) {
-                Some(tab) => (tab.session_id.clone(), g.active),
+                Some(tab) => (tab.session_id.clone(), tab.id),
                 None => return,
             }
         };
@@ -725,16 +774,16 @@ impl Controller {
                         let mut g = inner.lock().expect("controller lock");
                         g.executor_seq += 1;
                         let generation = g.executor_seq;
-                        g.executors.insert(tab_index, (generation, aborter.clone()));
+                        g.executors.insert(tab_id, (generation, aborter.clone()));
                         generation
                     };
-                    begin_streaming(&inner, tab_index, &command_text, card_id);
+                    begin_streaming(&inner, tab_id, &command_text, card_id);
                     let mut events = started.events;
                     let mut meta: Option<ExecutionMeta> = None;
                     while let Some(event) = events.recv().await {
                         match event {
                             ExecEvent::Output { stream, line } => {
-                                push_output(&inner, tab_index, stream, line);
+                                push_output(&inner, tab_id, stream, line);
                             }
                             ExecEvent::Finished(m) => {
                                 meta = Some(m);
@@ -742,16 +791,16 @@ impl Controller {
                             }
                         }
                     }
-                    clear_aborter(&inner, tab_index, generation);
+                    clear_aborter(&inner, tab_id, generation);
                     if let Some(meta) = meta {
-                        finish_streaming(&engine, &inner, tab_index, card_id, &meta);
+                        finish_streaming(&engine, &inner, tab_id, card_id, &meta);
                         // S4/S11：失败（非中止）自动诊断——本地规则优先，AI 兑底；
                         // 不可用时显示提示，不出空卡片。
                         if !meta.aborted && meta.exit_code != Some(0) {
                             spawn_diagnosis(
                                 &gateway,
                                 &inner,
-                                tab_index,
+                                tab_id,
                                 &command_text,
                                 meta.exit_code,
                             );
@@ -761,7 +810,7 @@ impl Controller {
                 Err(CoreError::ConfirmationRequired { level, consequence }) => {
                     require_confirmation(
                         &inner,
-                        tab_index,
+                        tab_id,
                         command_text,
                         source,
                         card_id,
@@ -808,8 +857,10 @@ impl Controller {
     pub fn stop_execution(&self) {
         let aborter = {
             let mut g = self.inner.lock().expect("controller lock");
-            let active = g.active;
-            g.executors.remove(&active).map(|(_, a)| a)
+            let tab_id = g.active_tab_id();
+            tab_id
+                .and_then(|id| g.executors.remove(&id))
+                .map(|(_, a)| a)
         };
         if let Some(aborter) = aborter {
             self.runtime.spawn(async move {
@@ -864,9 +915,9 @@ impl Controller {
 
 // ---------- 状态落定（在 tokio 任务中调用；apply 保证锁外通知） ----------
 
-fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_index: usize, command: &str, card_id: Option<u64>) {
+fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_id: u64, command: &str, card_id: Option<u64>) {
     apply(inner, |g| {
-        let Some(tab) = g.tabs.get_mut(tab_index) else {
+        let Some(tab) = g.tab_mut(tab_id) else {
             return;
         };
         tab.pending_execution = None;
@@ -884,9 +935,9 @@ fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_index: usize, command: &str, c
     });
 }
 
-fn push_output(inner: &Arc<Mutex<Inner>>, tab_index: usize, stream: StreamKind, line: String) {
+fn push_output(inner: &Arc<Mutex<Inner>>, tab_id: u64, stream: StreamKind, line: String) {
     apply(inner, |g| {
-        let Some(tab) = g.tabs.get_mut(tab_index) else {
+        let Some(tab) = g.tab_mut(tab_id) else {
             return;
         };
         // stderr 行加前缀区分（合并展示；诊断取报错文本时按前缀聚合）
@@ -900,12 +951,13 @@ fn push_output(inner: &Arc<Mutex<Inner>>, tab_index: usize, stream: StreamKind, 
 fn finish_streaming(
     engine: &Arc<CoreEngine>,
     inner: &Arc<Mutex<Inner>>,
-    tab_index: usize,
+    tab_id: u64,
     card_id: Option<u64>,
     meta: &ExecutionMeta,
 ) {
     apply(inner, |g| {
-        let Some(tab) = g.tabs.get_mut(tab_index) else {
+        let Some(tab) = g.tab_mut(tab_id) else {
+            // 标签已关闭（含确认关闭中止中的标签）：完成事件不再写任何标签
             return;
         };
         tab.executing = false;
@@ -942,7 +994,7 @@ fn finish_streaming(
 fn spawn_diagnosis(
     gateway: &Arc<AiGateway>,
     inner: &Arc<Mutex<Inner>>,
-    tab_index: usize,
+    tab_id: u64,
     command: &str,
     exit_code: Option<i32>,
 ) {
@@ -950,7 +1002,8 @@ fn spawn_diagnosis(
         let g = inner.lock().expect("controller lock");
         let error_text = g
             .tabs
-            .get(tab_index)
+            .iter()
+            .find(|t| t.id == tab_id)
             .map(|t| {
                 t.output_lines
                     .iter()
@@ -1019,7 +1072,7 @@ fn spawn_diagnosis(
             },
         };
         apply(&inner, |g| {
-            if let Some(tab) = g.tabs.get_mut(tab_index) {
+            if let Some(tab) = g.tab_mut(tab_id) {
                 tab.diagnosis = Some(view);
             }
         });
@@ -1028,7 +1081,7 @@ fn spawn_diagnosis(
 
 fn require_confirmation(
     inner: &Arc<Mutex<Inner>>,
-    tab_index: usize,
+    tab_id: u64,
     command: String,
     source: CommandSource,
     card_id: Option<u64>,
@@ -1036,7 +1089,7 @@ fn require_confirmation(
     consequence: String,
 ) {
     apply(inner, |g| {
-        let Some(tab) = g.tabs.get_mut(tab_index) else {
+        let Some(tab) = g.tab_mut(tab_id) else {
             return;
         };
         tab.pending_execution = Some(PendingExec {
@@ -1054,11 +1107,11 @@ fn require_confirmation(
     });
 }
 
-fn clear_aborter(inner: &Arc<Mutex<Inner>>, tab_index: usize, generation: u64) {
+fn clear_aborter(inner: &Arc<Mutex<Inner>>, tab_id: u64, generation: u64) {
     let mut g = inner.lock().expect("controller lock");
     // 仅当代次匹配才移除（stop 已移除或新执行已覆盖时跳过）
-    if g.executors.get(&tab_index).map(|(gen, _)| *gen) == Some(generation) {
-        g.executors.remove(&tab_index);
+    if g.executors.get(&tab_id).map(|(gen, _)| *gen) == Some(generation) {
+        g.executors.remove(&tab_id);
     }
 }
 
