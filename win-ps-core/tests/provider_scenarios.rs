@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use win_ps_core::ai::{ChatMessage, ChatOptions, OpenAiProvider, Provider};
+use win_ps_core::ai::{ChatMessage, ChatOptions, ClaudeProvider, OpenAiProvider, Provider};
 
 /// 起一个本地 SSE 服务器：读完整请求（头+体），按段写出响应后关闭连接。
 /// 返回 (base_url, 任务句柄 → (请求头文本, 请求体文本))。
@@ -115,4 +115,53 @@ async fn s2_openai_stream_returns_incremental_deltas() {
     assert!(body.contains("\"stream\":true"), "请求体：{body}");
     assert!(body.contains("deepseek-chat"), "请求体：{body}");
     assert!(headers.contains("/chat/completions"), "请求行：{headers}");
+}
+
+/// Claude Messages API SSE 响应：`content_block_delta` 增量 + `message_stop` 结束。
+fn claude_sse(chunks: &[&str]) -> Vec<String> {
+    let mut frames =
+        vec!["HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n".to_string()];
+    frames.extend(chunks.iter().map(|c| {
+        format!(
+            "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"text_delta\",\"text\":\"{c}\"}}}}\n\n"
+        )
+    }));
+    frames.push("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n".to_string());
+    frames
+}
+
+/// S2 THEN（Claude）：分多次收到增量内容，最终拼接为完整回答；请求走 /v1/messages，
+/// 带 x-api-key 与 anthropic-version 头，system 消息放入 system 字段。
+#[tokio::test]
+async fn s2_claude_stream_returns_incremental_deltas() {
+    let (base, server) = spawn_sse_server(claude_sse(&["你好", "，", "世界"])).await;
+    let provider = ClaudeProvider::new(base, "sk-claude-test").expect("provider");
+    let messages = vec![
+        ChatMessage::system("你是 PowerShell 命令助手"),
+        ChatMessage::user("打个招呼"),
+    ];
+    let options = ChatOptions {
+        model: "claude-sonnet-4-20250514".into(),
+        ..Default::default()
+    };
+
+    let mut deltas: Vec<String> = Vec::new();
+    let full = provider
+        .chat_stream(&messages, &options, &mut |d| deltas.push(d.to_string()))
+        .await
+        .expect("stream must succeed");
+
+    let (headers, body) = server.await.unwrap();
+    assert!(deltas.len() >= 3, "必须分多次收到增量：{deltas:?}");
+    assert_eq!(deltas.concat(), "你好，世界");
+    assert_eq!(full, "你好，世界", "拼接结果与增量一致");
+    let lower = headers.to_ascii_lowercase();
+    assert!(lower.contains("x-api-key: sk-claude-test"), "必须带 x-api-key：{headers}");
+    assert!(lower.contains("anthropic-version: 2023-06-01"), "必须带版本头：{headers}");
+    assert!(headers.contains("/v1/messages"), "请求行：{headers}");
+    assert!(body.contains("\"stream\":true"), "请求体：{body}");
+    assert!(body.contains("claude-sonnet-4-20250514"), "请求体：{body}");
+    assert!(body.contains("\"system\":\"你是 PowerShell 命令助手\""), "system 字段：{body}");
+    assert!(!body.contains("\"role\":\"system\""), "system 不得混入 messages：{body}");
+    assert!(body.contains("\"max_tokens\":1024"), "Claude 必填 max_tokens：{body}");
 }
