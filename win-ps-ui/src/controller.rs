@@ -740,37 +740,50 @@ impl Controller {
     /// DPAPI 加密保存；保存后按新设置重建网关（修改保存后即时生效）；
     /// key 输入框立即清空（输入后立即交核心加密保存，界面不保存副本）；
     /// `mark_onboarded` 为真时同时写「已完成引导」标记并收起引导（引导配置页）。
+    ///
+    /// 先按候选配置（候选设置 + 表单里新填的 key）装配网关验证，装配失败时
+    /// 什么都不落盘（设置文件、key 存储与引导标记保持原样，界面报「保存失败：…」
+    /// 供用户改完再存），不会出现报失败但已写入的半保存状态。
     fn save_form(&self, mark_onboarded: bool) -> std::result::Result<(), String> {
         let form = self.inner.lock().expect("controller lock").form.clone();
-        let mut settings = self.settings_store.load().unwrap_or_default();
+        let previous = self.settings_store.load().unwrap_or_default();
+        let mut settings = previous.clone();
         settings.provider = (!form.provider.trim().is_empty()).then(|| form.provider.trim().to_string());
         settings.model = (!form.model.trim().is_empty()).then(|| form.model.trim().to_string());
         settings.proxy = (!form.proxy.trim().is_empty()).then(|| form.proxy.trim().to_string());
         if mark_onboarded {
             settings.onboarded = true;
         }
+        // 候选网关配置：候选设置 + 表单里新填的 key（还没落盘）
+        let mut config = GatewayConfig::resolve(&settings, &self.keystore);
+        if !form.key_input.is_empty() {
+            config.api_key = Some(form.key_input.clone());
+        }
+        // 先装配验证（不落盘）：如代理地址非法会在这里失败
+        let gateway = self
+            .gateway_builder
+            .from_form(&config)
+            .map_err(|e| format!("AI 网关装配失败：{e}"))?;
+        // 装配成功后才落盘：先写设置，再写 key；key 写入失败时回滚设置文件
         self.settings_store
             .save(&settings)
             .map_err(|e| format!("设置保存失败：{e}"))?;
         if !form.key_input.is_empty() {
-            self.keystore
-                .save(&form.provider, &form.key_input)
-                .map_err(|e| format!("key 加密保存失败：{e}"))?;
+            if let Err(e) = self.keystore.save(&config.provider_id, &form.key_input) {
+                let _ = self.settings_store.save(&previous);
+                return Err(format!("key 加密保存失败：{e}"));
+            }
         }
-        // 修改保存后即时生效：按新设置与 key 重建网关
-        let gateway = self
-            .gateway_builder
-            .from_saved(&settings, &self.keystore)
-            .map_err(|e| format!("AI 网关装配失败：{e}"))?;
         let configured = gateway.is_configured();
         *self.gateway.write().expect("gateway lock") = Arc::new(gateway);
-        let key_status = key_status_of(&self.keystore, &form.provider);
+        let key_status = key_status_of(&self.keystore, &config.provider_id);
         apply(&self.inner, |g| {
             g.form.key_input.clear();
             g.key_status = key_status;
             if mark_onboarded {
                 g.onboarding_visible = false;
                 g.onboarding_step = OnboardingStep::Welcome;
+                g.settings_feedback.clear();
             }
             if configured {
                 // 配置已更新且可用：清掉“回落本地”的降级标注（S3）

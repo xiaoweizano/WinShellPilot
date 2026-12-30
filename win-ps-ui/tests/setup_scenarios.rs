@@ -384,6 +384,124 @@ async fn s2_connection_failure_shows_reason_and_guidance() {
     assert_eq!(settings.provider.as_deref(), Some("deepseek"));
 }
 
+/// S2（保存失败分支）：保存设置时先按候选配置装配网关，装配失败（如代理地址
+/// 非法）时什么都不落盘：设置文件与 key 存储保持原样、key 状态未变、网关未
+/// 替换（不会报「保存失败」却已写入）；改对后再保存成功并即时生效。
+#[tokio::test]
+async fn s2_settings_save_failure_persists_nothing_and_retry_succeeds() {
+    let (controller, settings_path, key_path) =
+        common::make_setup_controller_with_core_builder(true);
+    let app = build_app(&controller);
+    controller.open_settings();
+    controller.settings_select_provider("deepseek");
+    controller.settings_key_changed("sk-save-fail-key");
+    controller.settings_proxy_changed("http://127.0.0.1:99999");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(app.get_key_status(), "未配置", "保存前 key 尚未配置");
+
+    // 点「保存」：网关装配失败（代理地址非法）
+    click_id(&app, "AiConfigPanel::primary-button");
+    win_ps_ui::app::refresh(&app, &controller);
+    let feedback = app.get_settings_feedback();
+    assert!(
+        feedback.starts_with("保存失败：AI 网关装配失败："),
+        "反馈应为保存失败与装配失败原因：{feedback}"
+    );
+    // 什么都没落盘：设置文件仍只有「已完成引导」标记，key 文件不存在
+    let settings = SettingsStore::open(&settings_path).load().unwrap();
+    assert_eq!(settings.provider, None, "装配失败不得写入 provider");
+    assert_eq!(settings.model, None, "装配失败不得写入模型名");
+    assert_eq!(settings.proxy, None, "装配失败不得写入代理地址");
+    assert!(settings.onboarded, "已有引导标记保持不变");
+    assert!(!key_path.exists(), "装配失败不得写入 key 文件");
+    // 界面状态：key 状态未变、网关未替换（仍是本地模式）；未落盘的输入保留供改后重试
+    assert_eq!(app.get_key_status(), "未配置");
+    assert_eq!(
+        app.get_key_input(),
+        "sk-save-fail-key",
+        "未落盘的输入保留供改后重试"
+    );
+    assert!(controller.local_mode(), "网关未替换，仍是本地模式");
+
+    // 改对代理地址后再保存：落盘成功并即时生效
+    app.invoke_settings_proxy_edited("".into());
+    click_id(&app, "AiConfigPanel::primary-button");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(app.get_settings_feedback(), "已保存");
+    let settings = SettingsStore::open(&settings_path).load().unwrap();
+    assert_eq!(settings.provider.as_deref(), Some("deepseek"));
+    assert_eq!(settings.proxy, None);
+    let stored = win_ps_core::ApiKeyStore::open(&key_path)
+        .load()
+        .unwrap()
+        .expect("key 已加密保存");
+    assert_eq!(stored.provider, "deepseek");
+    assert_eq!(stored.key, "sk-save-fail-key");
+    assert_eq!(app.get_key_input(), "", "保存成功后 key 输入框清空");
+    assert_eq!(app.get_key_status(), "已配置");
+    assert!(!controller.local_mode(), "保存成功后即时生效");
+}
+
+/// S2（引导配置页保存失败分支）：引导配置页点「保存并进入」时若网关装配失败
+/// （如代理地址非法），「已完成引导」标记不得落盘、设置与 key 不写入、引导页
+/// 保持可见并显示保存失败；改对后再次点「保存并进入」成功进入主界面。
+#[tokio::test]
+async fn s2_onboarding_finish_failure_keeps_onboarding_visible_and_nothing_persisted() {
+    let (controller, settings_path, key_path) =
+        common::make_setup_controller_with_core_builder(false);
+    let app = build_app(&controller);
+    assert!(controller.onboarding().visible, "首次启动显示引导");
+
+    // 进入配置步骤，填 provider、key 与非法代理地址
+    controller.onboarding_configure();
+    controller.settings_select_provider("deepseek");
+    controller.settings_key_changed("sk-onboard-fail-key");
+    controller.settings_proxy_changed("http://127.0.0.1:99999");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(controller.onboarding().step, OnboardingStep::Configure);
+
+    // 点「保存并进入」：网关装配失败
+    click_id(&app, "AiConfigPanel::primary-button");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert!(controller.onboarding().visible, "保存失败仍停在引导页");
+    assert_eq!(controller.onboarding().step, OnboardingStep::Configure);
+    let feedback = app.get_settings_feedback();
+    assert!(
+        feedback.starts_with("保存失败：AI 网关装配失败："),
+        "引导页显示保存失败：{feedback}"
+    );
+    // 什么都没落盘：onboarded 未写（设置文件未创建），key 文件未创建
+    assert!(!settings_path.exists(), "装配失败不得写设置文件（含引导标记）");
+    assert!(!key_path.exists(), "装配失败不得写 key 文件");
+    assert_eq!(
+        controller.settings_view().form.key_input,
+        "sk-onboard-fail-key",
+        "未落盘的输入保留供改后重试"
+    );
+    assert!(controller.local_mode(), "网关未替换，仍是本地模式");
+
+    // 改对代理后再次点「保存并进入」：写完成标记、加密保存 key、进入主界面
+    controller.settings_proxy_changed("");
+    click_id(&app, "AiConfigPanel::primary-button");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert!(!controller.onboarding().visible, "保存成功进入主界面");
+    let settings = SettingsStore::open(&settings_path).load().unwrap();
+    assert!(settings.onboarded, "已写完成标记");
+    assert_eq!(settings.provider.as_deref(), Some("deepseek"));
+    let stored = win_ps_core::ApiKeyStore::open(&key_path)
+        .load()
+        .unwrap()
+        .expect("key 已加密保存");
+    assert_eq!(stored.key, "sk-onboard-fail-key");
+    assert_eq!(
+        controller.settings_view().form.key_input,
+        "",
+        "保存后输入框清空"
+    );
+    assert_eq!(app.get_settings_feedback(), "", "成功后清掉引导页失败反馈");
+    assert!(!controller.local_mode(), "配置成功 → AI 可用");
+}
+
 /// 失败类别映射（design：key 无效 / 网络不通 / 代理不通）与各类错误的指引。
 #[test]
 fn connection_failure_maps_error_kinds_to_guidance() {
