@@ -363,3 +363,47 @@ fn s14_consequence_templates_are_fixed_chinese_per_level() {
     assert_ne!(safe, needs);
     assert_ne!(safe, danger);
 }
+
+// ==================== S6（core-ai）：AI 修复命令需确认才执行 ====================
+
+use win_ps_core::ai::assist::submit_ai_command;
+
+/// S6 THEN（AI 侧）：用户接受 AI 的危险修复命令时，未经确认进入待确认状态
+/// （命令未执行、历史无记录）；确认后执行，历史来源标记为 ai。
+#[tokio::test]
+async fn s6_ai_fix_command_requires_confirmation_before_execution() {
+    let engine = test_engine("s6ai");
+    let session = engine.create_session();
+    let target = make_target("s6ai");
+    let fix = format!("Remove-Item '{}' -Recurse -Force", target.display());
+
+    // 未经确认：待确认状态，命令未执行、历史无记录
+    let outcome = submit_ai_command(&engine, &session, &fix, false)
+        .await
+        .expect("submit must not error");
+    match outcome {
+        SubmitOutcome::ConfirmationRequired { level, consequence } => {
+            assert_eq!(level, RiskLevel::Dangerous);
+            assert!(!consequence.is_empty(), "consequence template for popup");
+        }
+        other => panic!("AI 修复命令未经确认必须待确认，got {other:?}"),
+    }
+    assert!(target.exists(), "未经确认不得执行");
+    assert!(
+        engine.recent_history(Some(&session), 10).unwrap().is_empty(),
+        "未经确认不写历史"
+    );
+
+    // 用户确认后执行，历史来源 ai
+    let outcome = submit_ai_command(&engine, &session, &fix, true)
+        .await
+        .expect("confirmed submit must run");
+    let SubmitOutcome::Executed(result) = outcome else {
+        panic!("确认后必须执行，got {outcome:?}")
+    };
+    assert_eq!(result.exit_code, Some(0));
+    assert!(!target.exists(), "确认后目标被删除");
+
+    let history = engine.recent_history(Some(&session), 10).unwrap();
+    assert!(history.iter().any(|e| e.source == CommandSource::Ai));
+}

@@ -3,11 +3,13 @@
 //!
 //! 差异收敛在 provider 内；超时与重试语义见 `provider` 模块文档。
 
+pub mod assist;
 pub mod claude;
 pub mod gateway;
 pub mod openai;
 pub mod provider;
 
+pub use assist::submit_ai_command;
 pub use claude::ClaudeProvider;
 pub use gateway::{
     command_system_prompt, provider_preset, AiDiagnosis, AiGateway, CommandSegment,
