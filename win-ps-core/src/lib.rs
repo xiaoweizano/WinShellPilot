@@ -20,6 +20,7 @@ pub mod probe;
 pub mod session;
 pub mod settings;
 pub mod shell;
+pub mod suggest;
 
 pub use ai::{
     with_request_retry, AiError, ChatMessage, ChatOptions, ChatRole, OpenAiProvider, Provider,
@@ -43,4 +44,8 @@ pub use keystore::{ApiKeyStore, StoredKey};
 pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
 pub use settings::{AppSettings, SettingsStore};
+pub use suggest::{
+    external_tool_candidates, history_candidates, query_signature, SignatureInfo,
+    SignatureParameter, Suggestion, SuggestionSource,
+};
 pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};
