@@ -185,3 +185,40 @@ async fn s13_probe_missing_command_fails_without_cache_write() {
         .expect("lookup")
         .is_none());
 }
+
+// ==================== S12：清空后全库不可查（store 级） ====================
+
+/// S12 THEN（store 级）：多会话各有记录时全量清空，随后任一会话均查询不到；
+/// 清空后新写入按清空后的历史保留；签名缓存不受清空影响。
+#[test]
+fn s12_clear_all_wipes_every_session_but_keeps_signature_cache() {
+    let store = HistoryStore::open(&temp_db("s12")).expect("open");
+
+    store.record(&entry("tab-1", "Get-Location", Some(0))).unwrap();
+    store.record(&entry("tab-1", "Get-Date", Some(0))).unwrap();
+    store.record(&entry("tab-2", "Get-Process", Some(0))).unwrap();
+    assert_eq!(store.recent(None, 10).unwrap().len(), 3);
+
+    // 清空前放一条签名缓存（应不受清空影响）
+    store.signature_upsert("Get-Location", "cached output").unwrap();
+
+    store.clear_all().expect("clear_all");
+
+    // 所有会话都查询不到清空前的记录
+    assert!(store.recent(Some("tab-1"), 10).unwrap().is_empty());
+    assert!(store.recent(Some("tab-2"), 10).unwrap().is_empty());
+    assert!(store.recent(None, 10).unwrap().is_empty());
+
+    // 签名缓存不受清空影响
+    assert_eq!(
+        store.signature_lookup("Get-Location").unwrap().as_deref(),
+        Some("cached output")
+    );
+
+    // 清空后的新写入按清空后的历史保留
+    store.record(&entry("tab-3", "post-clear-cmd", Some(0))).unwrap();
+    let rows = store.recent(None, 10).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].command, "post-clear-cmd");
+    assert_eq!(rows[0].session_id, "tab-3");
+}

@@ -298,6 +298,11 @@ impl CoreEngine {
         }
     }
 
+    /// 清空全部标签会话的命令历史（设置页「清空历史」入口，S12）。
+    pub fn clear_history(&self) -> Result<()> {
+        self.history.clear_all()
+    }
+
     /// 只读：最近历史（转发历史库查询，供 UI 与诊断）。
     pub fn recent_history(
         &self,

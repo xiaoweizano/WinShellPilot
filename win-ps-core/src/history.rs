@@ -157,6 +157,16 @@ impl HistoryStore {
         Ok(conn.last_insert_rowid())
     }
 
+    /// 清空全部标签会话的命令历史（全库范围，S12）。
+    ///
+    /// 只清历史表，签名缓存不受影响；清空时仍在执行的命令完成后按
+    /// 清空后的新历史写入（单连接串行化保证）。
+    pub fn clear_all(&self) -> Result<()> {
+        let conn = self.conn.lock().expect("history lock");
+        conn.execute("DELETE FROM history", [])?;
+        Ok(())
+    }
+
     /// 更新（或插入）一条签名缓存（内部探测专用，spec：只写签名缓存）。
     pub fn signature_upsert(&self, name: &str, output: &str) -> Result<()> {
         let ts = SystemTime::now()

@@ -275,6 +275,69 @@ async fn s11_gate_records_aborted_and_keeps_session_state() {
     );
 }
 
+// ==================== S12：清空后全库不可查（引擎级） ====================
+
+/// S12 THEN（引擎级）：多会话各有记录时全量清空，任一会话查询不到；
+/// 期间一条执行中命令完成后按清空后的新历史保留。
+#[tokio::test]
+async fn s12_clear_all_during_execution_keeps_completion_record() {
+    use win_ps_core::ExecEvent;
+
+    let engine = test_engine("s12gate");
+    let session = engine.create_session();
+
+    // 先积累两条历史（属于本会话）
+    for cmd in ["Write-Output 'one'", "Write-Output 'two'"] {
+        let outcome = engine
+            .submit(&request(&session, cmd.to_string(), CommandSource::User, false))
+            .await
+            .expect("run");
+        assert!(matches!(outcome, SubmitOutcome::Executed(_)));
+    }
+    assert_eq!(engine.recent_history(Some(&session), 10).unwrap().len(), 2);
+
+    // 另一会话也有一条（验证全库范围）
+    let other = engine.create_session();
+    engine
+        .submit(&request(
+            &other,
+            "Write-Output 'other-tab'".to_string(),
+            CommandSource::User,
+            false,
+        ))
+        .await
+        .expect("run other tab");
+
+    // 执行中命令：先输出确认在执行，随后 sleep 保证 clear 早于完成写入
+    let cmd = "Write-Output 'during'; Start-Sleep -Milliseconds 800; Write-Output 'after'";
+    let req = request(&session, cmd.to_string(), CommandSource::User, false);
+    let mut started = engine.submit_streaming(&req).await.expect("streaming");
+    loop {
+        match started.events.recv().await {
+            Some(ExecEvent::Output { line, .. }) if line.contains("during") => break,
+            Some(_) => continue,
+            None => panic!("channel closed before command started"),
+        }
+    }
+
+    // 执行中全量清空（此刻该命令尚未完成、尚未写历史）
+    engine.clear_history().expect("clear during execution");
+
+    // 清空后，任一会话都查询不到清空前的记录（先于命令完成验证）
+    assert!(engine.recent_history(Some(&other), 10).unwrap().is_empty());
+
+    // drain 到通道关闭：执行中命令完成并写入清空后的新历史
+    while let Some(ev) = started.events.recv().await {
+        let _ = ev;
+    }
+
+    let rows = engine.recent_history(Some(&session), 10).unwrap();
+    assert_eq!(rows.len(), 1, "only the completing command remains: {rows:?}");
+    assert_eq!(rows[0].command, cmd);
+    assert_eq!(rows[0].status, ExecutionStatus::Completed);
+    assert_eq!(rows[0].exit_code, Some(0));
+}
+
 // ==================== S14：分级后果文案模板 ====================
 
 /// S14 THEN：请求「需确认」与「危险」分级，返回各自类别的固定中文后果模板。
