@@ -195,6 +195,18 @@ pub struct TabState {
     pub diagnosis: Option<DiagnosisView>,
 }
 
+impl TabState {
+    /// 按卡片 id 取卡片（只读；卡片 id 全局自增，不是列表下标）。
+    pub fn card(&self, card_id: u64) -> Option<&Card> {
+        self.cards.iter().find(|c| c.id == card_id)
+    }
+
+    /// 按卡片 id 取卡片（可写）：取消/开始执行/完成/待确认四处状态流转共用。
+    pub fn card_mut(&mut self, card_id: u64) -> Option<&mut Card> {
+        self.cards.iter_mut().find(|c| c.id == card_id)
+    }
+}
+
 /// 提示防抖间隔（输入停顿后经此间隔才查询候选，毫秒级且离线可用）。
 const SUGGEST_DEBOUNCE_MS: u64 = 150;
 
@@ -755,7 +767,7 @@ impl Controller {
             if let Some(tab) = g.tabs.get_mut(g.active) {
                 if let Some(pending) = tab.pending_execution.take() {
                     if let Some(card_id) = pending.card_id {
-                        if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+                        if let Some(card) = tab.card_mut(card_id) {
                             card.status = CardStatus::Ready;
                         }
                     }
@@ -786,7 +798,7 @@ impl Controller {
                 Some(t) => t,
                 None => return,
             };
-            match tab.cards.iter().find(|c| c.id == card_id) {
+            match tab.card(card_id) {
                 Some(card)
                     if matches!(
                         card.status,
@@ -837,7 +849,7 @@ fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_index: usize, command: &str, c
         tab.output_phase = OutputPhase::Streaming;
         tab.executing = true;
         if let Some(card_id) = card_id {
-            if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+            if let Some(card) = tab.card_mut(card_id) {
                 card.status = CardStatus::Executing;
             }
         }
@@ -878,7 +890,7 @@ fn finish_streaming(
             }
         };
         if let Some(card_id) = card_id {
-            if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+            if let Some(card) = tab.card_mut(card_id) {
                 card.status = if meta.aborted {
                     CardStatus::Aborted
                 } else {
@@ -1007,7 +1019,7 @@ fn require_confirmation(
             consequence,
         });
         if let Some(card_id) = card_id {
-            if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+            if let Some(card) = tab.card_mut(card_id) {
                 card.status = CardStatus::AwaitingConfirmation;
             }
         }
