@@ -166,3 +166,49 @@ async fn ui_enter_with_suggestions_completes_and_executes() {
     );
     assert_eq!(controller.input_text(), "", "提交后输入框清空");
 }
+
+/// P1-8：卡片「执行」按钮按卡片 id（控制器全局自增）回传，不是列表下标。
+///
+/// 注：Slint 无头测试后端里卡片列表（ListView）的视口只有 50px 高，卡片里的
+/// 「执行」按钮被裁剪、不在元素树中，无法用点击驱动；这里在绑定层断言界面模型
+/// 带的是卡片 id（第二标签首张卡片 id 1、列表下标 0），并以模型里的 id 走绑定
+/// 层回调触发执行（等价于 .slint 里 `execute-card(card.id)` 的回传值）。
+#[tokio::test]
+async fn ui_card_execute_button_passes_card_id() {
+    use slint::Model;
+    use win_ps_ui::{CardStatus, OutputPhase};
+
+    let (controller, _mock) = common::make_controller(vec![
+        Ok(vec![common::GOOD_JSON.to_string()]),
+        Ok(vec![common::GOOD_JSON.to_string()]),
+    ]);
+    let app = build(&controller);
+
+    // 标签 A 生成一张卡片（id 0）
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    common::wait_cards(&controller).await;
+    assert_eq!(controller.tab(0).unwrap().cards[0].id, 0);
+
+    // 新建标签 B 并生成一张卡片（id 1，在 B 的卡片列表里下标是 0）
+    controller.new_tab();
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    common::wait_cards(&controller).await;
+    let tab_b = controller.active_tab().unwrap();
+    assert_eq!(tab_b.cards[0].id, 1, "第二标签的首张卡片 id 为 1（列表下标 0）");
+    win_ps_ui::app::refresh(&app, &controller);
+
+    // 界面模型里的卡片带卡片 id（不是列表下标）
+    let rendered = app.get_cards().row_data(0).expect("标签 B 有一张卡片");
+    assert_eq!(rendered.id, 1, "界面模型里的卡片 id 是全局卡片 id（列表下标是 0）");
+
+    // 按界面模型里的 id 回传执行：执行的是标签 B 的卡片（旧的按下标 0 回传会找不到卡片）
+    app.invoke_execute_card(rendered.id);
+    common::wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let tab_b = controller.active_tab().unwrap();
+    assert_eq!(tab_b.cards[0].status, CardStatus::Succeeded, "B 的卡片应被执行");
+    assert_eq!(
+        controller.tab(0).unwrap().cards[0].status,
+        CardStatus::Ready,
+        "标签 A 的卡片不受影响"
+    );
+}

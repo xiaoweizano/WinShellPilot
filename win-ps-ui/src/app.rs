@@ -105,7 +105,10 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
     {
         let controller = Arc::clone(&controller);
         app.on_execute_card(move |card_id| {
-            controller.execute_card(card_id as u64);
+            // Slint 的 int 是有符号 32 位；卡片 id 非负且在实际规模内不越界
+            if let Ok(card_id) = u64::try_from(card_id) {
+                controller.execute_card(card_id);
+            }
         });
     }
     {
@@ -142,6 +145,7 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
         .cards
         .iter()
         .map(|card| CardData {
+            id: i32::try_from(card.id).unwrap_or(i32::MAX),
             command: card.command.clone().into(),
             segments: ModelRc::new(VecModel::from(
                 card

@@ -23,6 +23,8 @@ export enum CardStatusKind {
 }
 
 export struct CardData {
+    // 卡片 id（控制器全局自增，不是列表下标）：执行按钮回传它定位卡片
+    id: int,
     command: string,
     segments: [SegmentData],
     risk-tags: [string],
@@ -275,7 +277,7 @@ export component AppWindow inherits Window {
                                         Button {
                                             text: "执行";
                                             enabled: card.status == CardStatusKind.ready || card.status == CardStatusKind.failed || card.status == CardStatusKind.aborted;
-                                            clicked => { root.execute-card(i); }
+                                            clicked => { root.execute-card(card.id); }
                                         }
                                     }
                                 }

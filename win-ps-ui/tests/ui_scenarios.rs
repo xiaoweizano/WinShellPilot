@@ -10,14 +10,11 @@ use std::time::Duration;
 
 use common::{
     make_controller, make_controller_with_suggest, wait_cards, wait_diagnosis, wait_for,
-    wait_pending, wait_phase, wait_suggestions,
+    wait_pending, wait_phase, wait_suggestions, GOOD_JSON,
 };
 use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::history::CommandSource;
 use win_ps_ui::{CardStatus, OutputPhase};
-
-/// 合法的结构化生成输出（与 core 测试同形）。
-const GOOD_JSON: &str = r#"{"command":"netstat -ano | findstr :80","explanations":[{"part":"netstat -ano","explanation":"列出所有连接与监听端口及对应 PID"},{"part":"|","explanation":"把前一段输出传给后一段处理"},{"part":"findstr :80","explanation":"筛选包含 :80 的行，即 80 端口相关连接"}],"risk_tags":["安全"]}"#;
 
 /// S1 THEN：在「AI 需求」模式下输入中文需求并回车（AI 可用），界面出现
 /// 命令卡片，包含命令、分段的中文解释和风险标签。
@@ -815,6 +812,76 @@ async fn s2_card_execute_streams_output_and_updates_card() {
         "命令完成",
         "完成后显示退出状态"
     );
+    assert_eq!(tab.cards[0].status, CardStatus::Succeeded);
+}
+
+/// S2 补充（P1-8）：卡片「执行」按卡片 id（全局自增）定位卡片，不是列表下标——
+/// 第二标签的首张卡片（id 1、列表下标 0）回传卡片 id 也能执行。
+#[tokio::test]
+async fn s2_card_execute_uses_card_id_not_list_index() {
+    let (controller, _mock) = make_controller(vec![
+        Ok(vec![GOOD_JSON.to_string()]),
+        Ok(vec![GOOD_JSON.to_string()]),
+    ]);
+
+    // 标签 A 生成一张卡片（id 0）
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    wait_cards(&controller).await;
+    assert_eq!(controller.tab(0).unwrap().cards[0].id, 0);
+
+    // 新建标签 B 并生成一张卡片：全局 id 1，在 B 的卡片列表里下标是 0
+    controller.new_tab();
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    let cards = wait_cards(&controller).await;
+    assert_eq!(cards[0].id, 1, "第二标签的首张卡片 id 为 1（列表下标是 0）");
+
+    // 按卡片 id 执行：执行的是标签 B 的卡片；标签 A 的卡片不受影响
+    controller.execute_card(cards[0].id);
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let tab = controller.active_tab().unwrap();
+    assert_eq!(tab.cards[0].status, CardStatus::Succeeded);
+    assert_eq!(
+        controller.tab(0).unwrap().cards[0].status,
+        CardStatus::Ready,
+        "标签 A 的卡片不受影响"
+    );
+}
+
+/// S5 补充（P1-8）：断流重试移除旧卡片后，新卡片的卡片 id 与列表下标错位
+/// （id 1、下标 0）：按卡片 id 执行仍能找到并执行该卡片。
+#[tokio::test]
+async fn s5_retry_card_execute_uses_card_id() {
+    let (controller, _mock) = make_controller(vec![
+        Err(AiError::StreamInterrupted {
+            partial: "已收到部分内容".into(),
+            message: "流中断".into(),
+        }),
+        Ok(vec![GOOD_JSON.to_string()]),
+    ]);
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| t.cards.iter().any(|c| c.status == CardStatus::Interrupted))
+            .unwrap_or(false)
+    })
+    .await;
+    controller.retry_generation();
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| t.cards.iter().any(|c| c.status == CardStatus::Ready))
+            .unwrap_or(false)
+    })
+    .await;
+    let tab = controller.active_tab().unwrap();
+    assert_eq!(tab.cards.len(), 1, "断流卡片已被移除，只剩新卡片");
+    let card = tab.cards[0].clone();
+    assert_eq!(card.id, 1, "新卡片 id 与列表下标错位（id 1、下标 0）");
+
+    controller.execute_card(card.id);
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let tab = controller.active_tab().unwrap();
     assert_eq!(tab.cards[0].status, CardStatus::Succeeded);
 }
 
