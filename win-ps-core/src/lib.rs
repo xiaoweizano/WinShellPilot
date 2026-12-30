@@ -16,6 +16,7 @@ pub mod internal;
 pub mod keystore;
 pub mod probe;
 pub mod session;
+pub mod settings;
 pub mod shell;
 
 pub use ai::{
@@ -37,4 +38,5 @@ pub use internal::run_signature_probe;
 pub use keystore::{ApiKeyStore, StoredKey};
 pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
+pub use settings::{AppSettings, SettingsStore};
 pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};
