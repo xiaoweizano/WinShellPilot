@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::error::{CoreError, Result};
 use crate::history::HistoryStore;
-use crate::internal::run_command_signature_probe;
+use crate::internal::{run_command_names_probe, run_command_signature_probe};
 
 /// 提示候选来源。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +86,34 @@ pub async fn query_signature(
         .map_err(|e| CoreError::Execution(format!("签名解析失败：{e}")))?;
     info.from_cache = false;
     Ok(info)
+}
+
+/// 前缀签名查询（S3 提示数据源）：先通配符探出候选命令名，再并行取签名。
+/// 名单探测失败或候选名探测失败的单项静默跳过；结果按命令名排序。
+pub async fn query_prefix_signatures(
+    shell_path: PathBuf,
+    prefix: &str,
+    store: std::sync::Arc<HistoryStore>,
+    limit: usize,
+) -> Vec<SignatureInfo> {
+    let names = match run_command_names_probe(shell_path.clone(), prefix, limit).await {
+        Ok(names) => names,
+        Err(_) => return Vec::new(),
+    };
+    let mut set = tokio::task::JoinSet::new();
+    for name in names {
+        let shell = shell_path.clone();
+        let store = std::sync::Arc::clone(&store);
+        set.spawn(async move { query_signature(shell, &name, &store).await.ok() });
+    }
+    let mut out = Vec::new();
+    while let Some(joined) = set.join_next().await {
+        if let Ok(Some(info)) = joined {
+            out.push(info);
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
 }
 
 /// 解析探测输出的结构化 JSON。

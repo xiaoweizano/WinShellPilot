@@ -11,18 +11,25 @@ use crate::error::{CoreError, Result};
 use crate::executor::{spawn_execution, ExecutionHandle, ExecutionResult, SpawnSpec};
 use crate::history::HistoryStore;
 
+/// 命令名合法字符：字母数字与 `-` `.` `_` `:` `\`（禁通配符、引号、空白）。
+fn is_command_name_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | '_' | ':' | '\\')
+}
+
+/// 命令名是否合法：非空且只含合法字符（内核探测与 UI 提示共用同一字符规则）。
+pub fn is_command_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(is_command_name_char)
+}
+
 /// 校验探测命令名：只允许命令名合法字符，禁通配符与引号（防注入与探测爆炸）。
 fn validate_command_name(name: &str) -> Result<()> {
     if name.is_empty() {
         return Err(CoreError::InvalidRequest("探测命令名为空".into()));
     }
-    for ch in name.chars() {
-        let ok = ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | '_' | ':' | '\\');
-        if !ok {
-            return Err(CoreError::InvalidRequest(format!(
-                "探测命令名含非法字符：{ch:?}"
-            )));
-        }
+    if let Some(ch) = name.chars().find(|ch| !is_command_name_char(*ch)) {
+        return Err(CoreError::InvalidRequest(format!(
+            "探测命令名含非法字符：{ch:?}"
+        )));
     }
     Ok(())
 }
@@ -82,6 +89,45 @@ async fn spawn_probe_command(shell_path: PathBuf, command: &str) -> Result<Execu
         probe: None,
     };
     spawn_execution(spec).await
+}
+
+/// 前缀探测（S3 提示数据源）：Get-Command 通配符查前缀匹配的候选命令名。
+/// 无匹配时不报错（SilentlyContinue + 空输出 → 空列表）。
+pub async fn run_command_names_probe(
+    shell_path: PathBuf,
+    prefix: &str,
+    limit: usize,
+) -> Result<Vec<String>> {
+    validate_command_name(prefix)?;
+    let command = format!(
+        "$ErrorActionPreference='SilentlyContinue'; \
+         Get-Command -Name '{prefix}*' -CommandType Cmdlet,Function | \
+         Sort-Object Name | Select-Object -First {limit} -ExpandProperty Name | \
+         ConvertTo-Json -Compress",
+        prefix = prefix,
+        limit = limit
+    );
+    let handle = spawn_probe_command(shell_path, &command).await?;
+    let result = handle.collect().await;
+    let out = finish_probe(result, prefix)?;
+    parse_names_json(&out)
+}
+
+/// 解析候选命令名 JSON：ConvertTo-Json 单元素输出字符串、多元素输出数组。
+fn parse_names_json(raw: &str) -> Result<Vec<String>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Ok(list) = serde_json::from_str::<Vec<String>>(trimmed) {
+        return Ok(list);
+    }
+    if let Ok(single) = serde_json::from_str::<String>(trimmed) {
+        return Ok(vec![single]);
+    }
+    Err(CoreError::Execution(format!(
+        "候选命令名 JSON 无效：{trimmed}"
+    )))
 }
 
 /// 探测收尾：中止/非零退出 → 错误；成功 → 返回 stdout。
