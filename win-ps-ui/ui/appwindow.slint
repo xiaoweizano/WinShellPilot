@@ -66,6 +66,7 @@ export component AppWindow inherits Window {
     in property <bool> command-mode;
     in-out property <string> input-text;
     in property <string> mode-hint;
+    in property <string> local-mode-label;
     in property <bool> confirm-visible;
     in property <string> confirm-consequence;
     in property <string> confirm-risk-label;
@@ -179,7 +180,7 @@ export component AppWindow inherits Window {
                                         }
                                         Text {
                                             visible: card.local-mode;
-                                            text: "本地模式";
+                                            text: root.local-mode-label;
                                             font-size: 10px;
                                             color: #6b7280;
                                             vertical-alignment: center;

@@ -294,4 +294,6 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
         InputMode::Command => "Enter 经安全闸门执行",
     };
     app.set_mode_hint(mode_hint.into());
+    // 本地模式标注引用核心常量（不在界面写死字面量）
+    app.set_local_mode_label(win_ps_core::LOCAL_MODE_LABEL.into());
 }
