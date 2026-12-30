@@ -13,6 +13,7 @@ pub mod executor;
 pub mod gate;
 pub mod history;
 pub mod internal;
+pub mod keystore;
 pub mod probe;
 pub mod session;
 pub mod shell;
@@ -33,6 +34,7 @@ pub use history::{
     CommandSource, ExecutionStatus, HistoryEntry, HistoryStore, NewHistoryEntry,
 };
 pub use internal::run_signature_probe;
+pub use keystore::{ApiKeyStore, StoredKey};
 pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
 pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};
