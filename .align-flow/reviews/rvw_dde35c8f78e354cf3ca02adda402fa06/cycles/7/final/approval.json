@@ -47,30 +47,42 @@
   },
   "source_manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\7\\source-manifest.json",
   "adopted": [],
-  "revisions_applied": [],
-  "declined": [],
-  "followups": [
+  "revisions_applied": [
     {
-      "id": "R1",
-      "priority": "P2",
-      "title": "签名缓存库位置未定",
-      "file": [
-        "openspec/changes/ui-setup/design.md",
-        "openspec/changes/core-ai/design.md",
-        "openspec/changes/core-ai/tasks.md",
-        "openspec/changes/ui-setup/tasks.md"
-      ],
-      "revision": {
-        "file": [
-          "openspec/changes/ui-setup/design.md",
-          "openspec/changes/core-ai/design.md",
-          "openspec/changes/core-ai/tasks.md",
-          "openspec/changes/ui-setup/tasks.md"
-        ],
-        "change": "ui-setup design 用户数据目录决定的清单补列签名缓存库（可重建的缓存文件）；core-ai design 签名查询决定补一句缓存库文件同放用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），写法与 key 存储、历史库两条决定相同；ui-setup tasks 3.2 卸载保留清单同步补列该缓存库或注明缓存可重建；core-ai tasks 3.3 的 SQLite 缓存同步标注（存用户数据目录），与 1.3/1.5 的标注方式一致。"
-      }
+      "path": "openspec/changes/ui-setup/design.md",
+      "reviewed_sha256": "1853ad92c847cdf7408fac722ab375ac93e5f63fe937acdfc0664efcd37d30a1",
+      "current_sha256": "a3d641fa008c5df126ea828354ff495eb73c733fc0bc29b3da7f55cbd082aef8",
+      "items": [
+        "R1"
+      ]
+    },
+    {
+      "path": "openspec/changes/core-ai/design.md",
+      "reviewed_sha256": "61b60c051bc7afffe5568f48a2d9fd3a34ac83769048e02cbdb0668f32768ec1",
+      "current_sha256": "4089505bfec56686738b0a7155a43337f1aa654d8c06a1001aa17a550ae56bf9",
+      "items": [
+        "R1"
+      ]
+    },
+    {
+      "path": "openspec/changes/core-ai/tasks.md",
+      "reviewed_sha256": "d5811e42ddf0feb48836265f27337984515183a45a5d01d9e6c546067e0eed18",
+      "current_sha256": "a15de0bb544b5bbc55ff91b832a9dfae17691c624d92f99d210c7f46cb25dad0",
+      "items": [
+        "R1"
+      ]
+    },
+    {
+      "path": "openspec/changes/ui-setup/tasks.md",
+      "reviewed_sha256": "d4120b1ace85d53f95b52ff4e8360af60426d0087f383981b3b6011656ff9549",
+      "current_sha256": "0140d97d779481537cf587a513102a14ffad8697b8921dc33140222a82ab9c6a",
+      "items": [
+        "R1"
+      ]
     }
   ],
+  "declined": [],
+  "followups": [],
   "open_edge_items": [],
   "accepted_by_user": false,
   "evidence": {
