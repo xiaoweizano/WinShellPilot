@@ -5,18 +5,31 @@
 //! GBK 兜底）、安全闸门（风险分级 + 高危二次确认，AI 与手输同规则）、
 //! 命令历史持久化（SQLite）。会话状态只归内核，AI 层与 UI 只读查询。
 
+pub mod ai;
+pub mod cheatsheet;
 pub mod classify;
+pub mod diagnose;
 pub mod encoding;
 pub mod error;
 pub mod executor;
 pub mod gate;
 pub mod history;
 pub mod internal;
+pub mod keystore;
+pub mod paths;
 pub mod probe;
 pub mod session;
+pub mod settings;
 pub mod shell;
+pub mod suggest;
 
+pub use ai::{
+    with_request_retry, AiError, ChatMessage, ChatOptions, ChatRole, OpenAiProvider, Provider,
+    RequestFailureKind, SharedProvider,
+};
+pub use cheatsheet::{CheatEntry, CheatMatch, LOCAL_MODE_LABEL};
 pub use classify::{classify, Classification, RiskLevel};
+pub use diagnose::{route_diagnosis, LocalDiagnosis, RoutedDiagnosis};
 pub use encoding::{decode_output, UTF8_FORCE_PREFIX};
 pub use error::{CoreError, Result};
 pub use executor::{
@@ -28,6 +41,12 @@ pub use history::{
     CommandSource, ExecutionStatus, HistoryEntry, HistoryStore, NewHistoryEntry,
 };
 pub use internal::run_signature_probe;
+pub use keystore::{ApiKeyStore, StoredKey};
 pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
+pub use settings::{AppSettings, SettingsStore};
+pub use suggest::{
+    external_tool_candidates, history_candidates, query_signature, SignatureInfo,
+    SignatureParameter, Suggestion, SuggestionSource,
+};
 pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};

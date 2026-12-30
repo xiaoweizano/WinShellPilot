@@ -62,4 +62,10 @@ impl From<rusqlite::Error> for CoreError {
     }
 }
 
+impl From<serde_json::Error> for CoreError {
+    fn from(e: serde_json::Error) -> Self {
+        CoreError::Execution(format!("JSON 序列化错误：{e}"))
+    }
+}
+
 pub type Result<T> = std::result::Result<T, CoreError>;
