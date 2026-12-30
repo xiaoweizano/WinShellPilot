@@ -8,17 +8,17 @@
   },
   "artifact_key": "mvp-shell",
   "tier": "HEAVY",
-  "cycle": 6,
+  "cycle": 7,
   "status": "reviewing",
   "source_record": {
-    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\6\\source-manifest.json",
-    "manifest_sha256": "9216b762ccc1003062d8908d685c1a3aa0f22598d2b2c0fcbc7c1dbca4c92770",
+    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\7\\source-manifest.json",
+    "manifest_sha256": "2f9385160b13c9331b3a6e71ada8e256bf37ad80a2c9b1ed3b1e14d3d72ac9c9",
     "record_kind": "source-manifest",
-    "prepared_cycle": 6
+    "prepared_cycle": 7
   },
   "workflow_runs": {
-    "knowledge_run_id": "run_763713f268314dc298c797abe5fb2af9",
-    "output_run_id": "run_f75f9bd1463949a094c88534f3c4d37a"
+    "knowledge_run_id": "run_2b99a83da6014a9d95c609fd7039a310",
+    "output_run_id": "run_a528392c952e4dd8a36038638a8c6658"
   },
   "question_index": [],
   "rulings": [
@@ -527,6 +527,18 @@
         "I-8"
       ],
       "note": "转给 core-engine 与 ui-main：补「需确认及以上分级命令二次确认」的自动化场景"
+    },
+    {
+      "topic_id": "T38",
+      "title": "用户数据目录决定缺核心侧落地任务",
+      "disposition": "adopted",
+      "first_cycle": 6,
+      "last_cycle": 6,
+      "finding_ids": [
+        "S-17",
+        "A-22"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
     }
   ],
   "ledger_folded_cycles": [
@@ -534,7 +546,8 @@
     2,
     3,
     4,
-    5
+    5,
+    6
   ],
   "cycle_history": [
     {
@@ -717,6 +730,23 @@
       "workflow_runs": {
         "knowledge_run_id": "run_5e618f786577464ca426996a120612f9",
         "output_run_id": "run_4baec8b9e6ab49a1aa11c71173e9c655"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 6,
+      "status": "reviewing",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\6\\source-manifest.json",
+        "manifest_sha256": "9216b762ccc1003062d8908d685c1a3aa0f22598d2b2c0fcbc7c1dbca4c92770",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 6
+      },
+      "question_index": [],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_763713f268314dc298c797abe5fb2af9",
+        "output_run_id": "run_f75f9bd1463949a094c88534f3c4d37a"
       },
       "reason": "source-or-protocol-changed"
     }

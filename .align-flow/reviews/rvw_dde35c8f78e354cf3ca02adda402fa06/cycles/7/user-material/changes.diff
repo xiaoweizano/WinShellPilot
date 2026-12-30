@@ -1,0 +1,12 @@
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-1.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-1.md
+--- a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-1.md
++++ b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-1.md
+@@ -6,7 +6,7 @@
+ - 里程碑：无
+ 
+ <!-- issue-read body lines=70 -->
+-<!-- issue-sync sha256=06adb3d9ee6b6e3a579089afe4844cdd4659eb3f2099af0bc5d38111f01e2c73 source=b394f537bcc785d19179d6588aa8e2c4bca660a82d3fe8f047771695fcfc0f47 -->
++<!-- issue-sync sha256=06adb3d9ee6b6e3a579089afe4844cdd4659eb3f2099af0bc5d38111f01e2c73 source=bc52599f8f822a11d477af68e9ce3850a4543647eb92ad1c46fc7757844c3cae -->
+ ## Problem Statement
+ 不懂命令行的 Windows 用户在日常操作电脑（查端口、找文件、看进程、管理文件等）时，面对 PowerShell 的英文命令、参数和报错无从下手，只能上网搜索或问 AI 后盲目复制粘贴；不理解命令含义，复杂管道、转义符更难把握，出错也无法自救，效率低且有误操作风险。
+ 

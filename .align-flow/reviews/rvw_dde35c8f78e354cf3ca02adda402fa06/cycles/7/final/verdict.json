@@ -1,0 +1,28 @@
+{
+  "structure": {
+    "level": "none",
+    "reason": "唯一带发现的信号（用户数据目录清单漏列签名缓存库）出自单点清单的一次性漏列，补一行条文即消除，把清单改回各成员自定义只会把存储落点重新打散成多处同步，属沿用；AI 降级触发清单多处复述的提醒此前评审已给，这次评审没有发现由它引出、清单条文也无改动，不再重复。"
+  },
+  "items": [
+    {
+      "finding_ids": ["S-18"],
+      "zone": "recommended",
+      "priority": "P2",
+      "basis": {
+        "source": "openspec/changes/ui-setup/design.md",
+        "quote": "用户数据目录：命令历史库、设置文件与加密后的 key 文件统一放用户数据目录（Windows 当前用户应用数据目录下应用专属文件夹），与安装目录分离"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-ai/tasks.md",
+          "openspec/changes/ui-setup/tasks.md"
+        ],
+        "change": "ui-setup design 用户数据目录决定的清单补列签名缓存库（可重建的缓存文件）；core-ai design 签名查询决定补一句缓存库文件同放用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），写法与 key 存储、历史库两条决定相同；ui-setup tasks 3.2 卸载保留清单同步补列该缓存库或注明缓存可重建；core-ai tasks 3.3 的 SQLite 缓存同步标注（存用户数据目录），与 1.3/1.5 的标注方式一致。"
+      }
+    }
+  ],
+  "caused_by_last_revision": [],
+  "acceptance": []
+}

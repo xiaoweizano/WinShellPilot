@@ -1,0 +1,668 @@
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md
+deleted file
+--- a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md
++++ /dev/null
+@@ -1,79 +0,0 @@
+-# #1 Windows 用户不会用 PowerShell 命令，需要一个 AI 辅助、中文解释的增强壳
+-
+-- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/1
+-- 状态：open
+-- 标签：意图:对齐中
+-- 里程碑：无
+-
+-<!-- issue-read body lines=70 -->
+-<!-- issue-sync sha256=06adb3d9ee6b6e3a579089afe4844cdd4659eb3f2099af0bc5d38111f01e2c73 source=b394f537bcc785d19179d6588aa8e2c4bca660a82d3fe8f047771695fcfc0f47 -->
+-## Problem Statement
+-不懂命令行的 Windows 用户在日常操作电脑（查端口、找文件、看进程、管理文件等）时，面对 PowerShell 的英文命令、参数和报错无从下手，只能上网搜索或问 AI 后盲目复制粘贴；不理解命令含义，复杂管道、转义符更难把握，出错也无法自救，效率低且有误操作风险。
+-
+-## Solution
+-- 输入区以「AI 需求 / 命令」模式区分两类输入：AI 需求模式下说中文需求即可得到 PowerShell 命令与逐段中文解释，确认后才执行，需确认及以上分级命令二次确认；命令模式下输入命令回车直接经安全检查执行。
+-- 输入命令时本地智能提示即时给出命令、参数与中文说明（签名库、常用外部工具与历史三路候选），离线可用。
+-- 命令失败自动诊断：常见错误本地秒级给修复建议（本地规则命中不调用 AI），疑难错误由 AI 分析，修复命令同样先解释再确认。
+-- 未配置 AI 或断网时仍可执行命令、用提示、搜中文速查库（本地模式）。
+-- 多标签会话并行工作，各标签独立目录与历史；全部命令有历史可查，清空历史需二次确认。
+-- 交付为 Windows 安装程序（向导安装 + 桌面快捷方式），安装后双击即用。
+-
+-## User Stories
+-1. 作为命令使用者，我想在会话中执行一条命令并实时看到输出与退出码，以便知道命令做了什么（对应 Requirement：命令执行）
+-2. 作为命令使用者，我想让工作目录与环境变量在多条命令之间保持，以便按位置继续操作（对应 Requirement：会话状态保持）
+-3. 作为中文 Windows 用户，我想让应用优先使用 pwsh 7、没有或启动失败时自动回退 5.1，以便不需要自己管理版本（对应 Requirement：版本选择）
+-4. 作为中文 Windows 用户，我想看到正确转换编码的中文输出，以便不遇到乱码（对应 Requirement：编码适配）
+-5. 作为命令使用者，我想查询最近执行过的命令，以便回顾和复用（对应 Requirement：命令历史）
+-6. 作为用户，我想每条命令都有风险等级，没有规则命中的命令默认也不低于需确认，以便执行前知道危险程度（对应 Requirement：风险分级）
+-7. 作为不懂命令的用户，我想需确认及以上分级命令必须二次确认才执行，以便避免误操作（对应 Requirement：二次确认）
+-8. 作为用户，我想 AI 生成的命令与人输的命令经过同样的安全检查，以便不被 AI 绕过（对应 Requirement：分级来源无关）
+-9. 作为用户，我想 API key 加密保存且不在界面层留存副本，以便凭据不泄露（对应 Requirement：key 加密存储）
+-10. 作为用户，我想 AI 回复流式出现，以便尽快看到结果（对应 Requirement：provider 流式调用）
+-11. 作为用户，我想为 AI 配置代理，以便在受限网络下也能使用（对应 Requirement：代理支持）
+-12. 作为不懂命令的用户，我想用中文描述需求就得到命令与逐段解释，以便明白命令在做什么（对应 Requirement：需求转命令）
+-13. 作为不懂命令的用户，我想失败时看到原因与修复命令，以便自己解决问题（对应 Requirement：错误诊断）
+-14. 作为用户，我想 AI 生成的命令同样要经我确认，以便不被静默执行（对应 Requirement：AI 产出过闸门）
+-15. 作为没配 AI 的用户，我想断网也能搜中文任务得到命令，以便产品离线可用（对应 Requirement：速查库兜底）
+-16. 作为用户，我想常见错误本地秒级诊断，以便不用等联网（对应 Requirement：本地诊断规则）
+-17. 作为学习中的用户，我想查询命令的说明与参数，以便输入时有提示（对应 Requirement：提示数据源三路）
+-18. 作为不懂命令的用户，我想在界面上看到命令卡片（命令、解释、风险标签），以便看完再决定执行（对应 Requirement：中文需求生成卡片）
+-19. 作为用户，我想点执行后看到流式输出，以便了解执行过程（对应 Requirement：确认执行与输出）
+-20. 作为用户，我想输入时弹出命令提示，以便不用记语法（对应 Requirement：智能命令提示）
+-21. 作为用户，我想失败时自动看到诊断卡片，以便按建议修复（对应 Requirement：失败诊断展示）
+-22. 作为用户，我想 AI 中断时保留已收内容并可重试，以便不用从头重来（对应 Requirement：断流恢复）
+-23. 作为有经验的用户，我想用多标签并行工作，以便同时做几件事（对应 Requirement：多标签会话）
+-24. 作为新用户，我想首次打开有引导配置 AI 或跳过，以便快速上手（对应 Requirement：首次启动引导）
+-25. 作为用户，我想在设置里配置 key 并测试连通，以便确认 AI 可用（对应 Requirement：AI 配置与连通测试）
+-26. 作为用户，我想未配 AI 时看到本地模式标注与配置入口，以便知道功能边界（对应 Requirement：降级状态可见）
+-27. 作为用户，我想 provider、模型名等设置保存后能读回，以便配置不丢（对应 Requirement：设置数据存储）
+-28. 作为用户，我想常见错误本地直接给建议而不调用 AI，以便诊断更快（对应 Requirement：诊断路由）
+-29. 作为用户，我想中止执行中的命令，以便停掉不需要的运行（对应 Requirement：中止执行）
+-30. 作为用户，我想在输出区点「停止」中止当前命令并看到已中止标注，以便随时刹车（对应 Requirement：执行中止）
+-31. 作为懂一点命令的用户，我想切到「命令」模式直接输入命令回车执行并同样经过安全检查，以便 Enter 行为可预期（对应 Requirement：直接输入命令执行）
+-32. 作为用户，我想清空历史前有二次确认，以免误删全部记录（对应 Requirement：清空历史需确认）
+-33. 作为小白用户，我想用安装向导安装并在桌面生成快捷方式，以便装完双击就能用（对应 Requirement：安装程序）
+-
+-## Implementation Decisions
+-- 增强壳形态，执行始终交给系统 PowerShell（优先 pwsh 7、启动失败或缺失时回退 5.1）——完整重写引擎解决不了「命令不懂」且工程量不可行。
+-- 每条命令独立启动、Rust 维护会话状态（每条命令后查询目录与环境变量变化）——进程隔离、编码可控；代价是自定义变量不跨命令保留，目标用户无感。
+-- AI 走核心统一网关、key DPAPI 加密（不在界面层长期驻留或缓存）、支持自配代理——key 不落盘不泄露、换模型不动界面、适配用户网络现实。
+-- 智能提示用本地三路数据源（签名库、常用外部工具、用户历史），AI 只负责需求转命令与深度诊断——毫秒级、零费用、离线可用。
+-
+-## Testing Decisions
+-- 自动验收：4 个 change 共 42 个自动化场景，执行、会话、编码、安全闸门等 12 条为基础回归长期保护，AI 生成质量与界面流程等 30 条为专项回归按需触发，由 dev-flow 逐条执行。
+-- 真机验收：docs/qa/mvp-shell.md 列出 5 项只能真机验证的场景（中文输入法、GBK 真机输出、端到端体验、多标签手感、干净机安装）。
+-
+-## Out of Scope
+-- 命令收藏夹、导出 .ps1 脚本、自动更新、macOS/Linux 支持、命令学习教程、托管 AI 服务（后续再议：用户点名才纳入）。
+-
+-## Further Notes
+-知识基线：docs/knowledge/product.md, docs/knowledge/architecture.md
+-分支：feat/issue-1
+-
+-## 执行项
+-- [ ] #2 [change:core-engine] PowerShell 执行内核与会话状态
+-- [ ] #3 [change:core-ai] AI 网关与本地知识层
+-- [ ] #4 [change:ui-main] 主窗口界面与多标签会话
+-- [ ] #5 [change:ui-setup] 首次引导与设置页
+-
+-<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-2.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-2.md
+deleted file
+--- a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-2.md
++++ /dev/null
+@@ -1,54 +0,0 @@
+-# #2 [change:core-engine] PowerShell 执行内核与会话状态
+-
+-- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/2
+-- 状态：open
+-- 标签：执行:待执行、评审:待评审
+-- 里程碑：无
+-
+-<!-- issue-read body lines=45 -->
+-<!-- issue-sync sha256=ada8f568fda37dff737f204da46eb799e81e2fae08bdae7b3c16388159de340c source=b394f537bcc785d19179d6588aa8e2c4bca660a82d3fe8f047771695fcfc0f47 -->
+-Part of #1
+-
+-## Parent
+-#1
+-
+-## What to build
+-现在：现在没有任何执行内核，界面层无法安全可控地执行 PowerShell 命令。
+-之后：内核按会话执行命令（优先 pwsh 7、回退 5.1），实时返回输出与退出码，保持工作目录，中文输出不乱码；高危命令必须确认才执行；命令历史可查。
+-
+-## Acceptance criteria
+-### 自动验收
+-- [S1] 执行单条命令返回输出与退出码（验证：基础回归）
+-- [S2] 工作目录与环境变量跨命令保持（验证：基础回归）
+-- [S3] 优先 pwsh 7 回退 5.1（验证：基础回归）
+-- [S4] GBK 输出不乱码（验证：基础回归）
+-- [S5] 查询最近历史（验证：专项回归；触发：历史存储或查询接口变更）
+-- [S6] 危险命令未经确认不执行、确认后执行（验证：基础回归）
+-- [S7] 只读查询命令无需确认直接执行（验证：基础回归）
+-- [S8] AI 生成命令走同一闸门（验证：基础回归）
+-- [S9] 危险类别命令的分级（验证：基础回归）
+-- [S10] 未识别命令与复合命令的 fail-safe 分级（验证：基础回归）
+-<details><summary>其余 4 条</summary>
+-
+-- [S11] 中止执行中的命令（验证：专项回归；触发：执行生命周期变更）
+-- [S12] 清空后全库不可查（验证：专项回归；触发：历史功能变更）
+-- [S13] 内部调用不写入历史（验证：专项回归；触发：历史功能或签名查询变更）
+-- [S14] 分级类别返回后果模板（验证：专项回归；触发：分级模板变更）
+-
+-</details>
+-
+-### 真机验收
+-清单：docs/qa/mvp-shell.md
+-- [Q2] 中文 Windows PowerShell 5.1 真机输出不乱码
+-
+-## Out of Scope
+-- 不解析 PowerShell 语法
+-- 不做长驻进程会话
+-- 不做任何界面
+-
+-## Blocked by
+-None - can start immediately
+-
+-凭证：openspec/changes/core-engine
+-
+-<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-3.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-3.md
+deleted file
+--- a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-3.md
++++ /dev/null
+@@ -1,53 +0,0 @@
+-# #3 [change:core-ai] AI 网关与本地知识层
+-
+-- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/3
+-- 状态：open
+-- 标签：执行:待执行、评审:待评审
+-- 里程碑：无
+-
+-<!-- issue-read body lines=44 -->
+-<!-- issue-sync sha256=b5d13c0a3fc2ff17657d528613d877d9ba10818d2eec55a38fa956f9d6d8adb5 source=b394f537bcc785d19179d6588aa8e2c4bca660a82d3fe8f047771695fcfc0f47 -->
+-Part of #1
+-Blocked by: #2
+-
+-## Parent
+-#1
+-
+-## What to build
+-现在：现在没有 AI 接入与本地知识层，中文需求无法转成命令，失败无法诊断，离线场景没有兜底。
+-之后：AI 网关支持多家模型流式调用（key 加密、可配代理）；中文需求返回命令与逐段解释，失败返回原因与修复命令；本地速查库、诊断规则库与命令签名查询提供离线兜底。
+-
+-## Acceptance criteria
+-### 自动验收
+-- [S1] key 加密落盘且读回可用（验证：基础回归）
+-- [S2] 流式返回增量（验证：专项回归；触发：provider 实现、prompt 或模型变更，发布前）
+-- [S3] 代理配置生效（验证：专项回归；触发：网络层变更）
+-- [S4] 中文需求返回命令与逐段解释（验证：专项回归；触发：AI prompt、provider 或模型变更，发布前）
+-- [S5] 失败命令返回原因与修复建议（验证：专项回归；触发：AI prompt、provider 或模型变更，发布前）
+-- [S6] AI 修复命令需确认才执行（验证：基础回归）
+-- [S7] AI 不可用时中文需求返回速查库结果（验证：基础回归）
+-- [S8] 拼写错误给出相似命令建议（验证：专项回归；触发：诊断规则库变更）
+-- [S9] 查询命令签名返回说明与参数（验证：专项回归；触发：签名查询或缓存变更）
+-- [S10] 设置保存与读回（验证：专项回归；触发：设置存储变更）
+-<details><summary>其余 2 条</summary>
+-
+-- [S11] 本地规则命中时不调用 AI（验证：专项回归；触发：诊断路由变更）
+-- [S12] 外部工具与用户历史候选（验证：专项回归；触发：提示数据源变更）
+-
+-</details>
+-
+-### 真机验收
+-清单：docs/qa/mvp-shell.md
+-- [Q3] 端到端：说需求到看懂并执行
+-
+-## Out of Scope
+-- 不做 AI 逐键实时提示
+-- 不做托管 AI 服务
+-- 不做本地模型推理
+-
+-## Blocked by
+-- #2
+-
+-凭证：openspec/changes/core-ai
+-
+-<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-4.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-4.md
+deleted file
+--- a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-4.md
++++ /dev/null
+@@ -1,55 +0,0 @@
+-# #4 [change:ui-main] 主窗口界面与多标签会话
+-
+-- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/4
+-- 状态：open
+-- 标签：执行:待执行、评审:待评审
+-- 里程碑：无
+-
+-<!-- issue-read body lines=46 -->
+-<!-- issue-sync sha256=bace3bb4485daf2b24beb52299dd21d7b06d6cf7a5facd337aa933528cdaecc8 source=b394f537bcc785d19179d6588aa8e2c4bca660a82d3fe8f047771695fcfc0f47 -->
+-Part of #1
+-Blocked by: #2, #3
+-
+-## Parent
+-#1
+-
+-## What to build
+-现在：现在没有任何界面，用户无法使用产品的任何能力。
+-之后：主窗口提供输入区、命令卡片（命令、逐段解释、风险标签、执行按钮）、流式输出区与历史侧栏；输入时弹出本地提示；失败自动展示诊断卡片；多标签会话互相独立。
+-
+-## Acceptance criteria
+-### 自动验收
+-- [S1] 中文需求展示命令卡片（验证：专项回归；触发：UI 主流程变更，发布前）
+-- [S2] 点击执行后输出流式展示（验证：专项回归；触发：UI 主流程变更，发布前）
+-- [S3] 输入前缀弹出候选（验证：专项回归；触发：提示 UI 变更）
+-- [S4] 失败后展示诊断卡片（验证：专项回归；触发：诊断 UI 变更）
+-- [S5] 断流后可重试（验证：专项回归；触发：AI 交互流程变更）
+-- [S6] 标签间状态互相独立（验证：专项回归；触发：标签会话变更）
+-- [S7] 关闭执行中标签需确认（验证：专项回归；触发：标签会话变更）
+-- [S8] 停止执行中的命令（验证：专项回归；触发：UI 主流程变更）
+-- [S9] 手输命令直接执行并走闸门（验证：专项回归；触发：UI 主流程变更）
+-- [S10] 模式切换决定 Enter 行为（验证：专项回归；触发：UI 主流程变更）
+-<details><summary>其余 1 条</summary>
+-
+-- [S11] 诊断兜底失败显示不可用提示（验证：专项回归；触发：诊断兜底失败分支）
+-
+-</details>
+-
+-### 真机验收
+-清单：docs/qa/mvp-shell.md
+-- [Q1] 中文输入法在主输入框可用
+-- [Q3] 端到端：说需求到看懂并执行
+-- [Q4] 多标签切换与执行中任务的手感
+-
+-## Out of Scope
+-- 不做主题切换与字体自定义
+-- 不做命令收藏夹
+-- 不做导出脚本
+-
+-## Blocked by
+-- #2
+-- #3
+-
+-凭证：openspec/changes/ui-main
+-
+-<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-5.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-5.md
+deleted file
+--- a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-5.md
++++ /dev/null
+@@ -1,43 +0,0 @@
+-# #5 [change:ui-setup] 首次引导与设置页
+-
+-- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/5
+-- 状态：open
+-- 标签：执行:待执行、评审:待评审
+-- 里程碑：无
+-
+-<!-- issue-read body lines=34 -->
+-<!-- issue-sync sha256=b785a6069fdefc7e4c88f63f383098b1a394180e7fa7da833032bf7a424fc137 source=b394f537bcc785d19179d6588aa8e2c4bca660a82d3fe8f047771695fcfc0f47 -->
+-Part of #1
+-Blocked by: #3, #2, #4
+-
+-## Parent
+-#1
+-
+-## What to build
+-现在：现在没有首次引导与设置页，用户无法配置 AI，降级状态不可见。
+-之后：首次启动引导可配置 AI 或跳过进入本地模式；设置页支持 provider、key（加密）、模型名、代理与连通测试；未配 AI 时本地模式标注与配置入口始终可达。
+-
+-## Acceptance criteria
+-### 自动验收
+-- [S1] 引导可跳过并进入本地模式（验证：专项回归；触发：引导流程变更）
+-- [S2] 配置保存与连通测试（验证：专项回归；触发：设置流程变更）
+-- [S3] 本地模式提示与配置入口（验证：专项回归；触发：降级提示变更）
+-- [S4] 清空历史二次确认（验证：专项回归；触发：设置流程变更）
+-- [S5] 安装后应用可启动（验证：专项回归；触发：打包配置变更）
+-
+-### 真机验收
+-清单：docs/qa/mvp-shell.md
+-- [Q5] 干净机器首次启动与引导
+-
+-## Out of Scope
+-- 不做账号系统
+-- 不做外观设置
+-
+-## Blocked by
+-- #3
+-- #2
+-- #4
+-
+-凭证：openspec/changes/ui-setup
+-
+-<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-1.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-1.md
+new file
+--- /dev/null
++++ b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-1.md
+@@ -0,0 +1,79 @@
++# #1 Windows 用户不会用 PowerShell 命令，需要一个 AI 辅助、中文解释的增强壳
++
++- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/1
++- 状态：open
++- 标签：意图:对齐中
++- 里程碑：无
++
++<!-- issue-read body lines=70 -->
++<!-- issue-sync sha256=06adb3d9ee6b6e3a579089afe4844cdd4659eb3f2099af0bc5d38111f01e2c73 source=bc52599f8f822a11d477af68e9ce3850a4543647eb92ad1c46fc7757844c3cae -->
++## Problem Statement
++不懂命令行的 Windows 用户在日常操作电脑（查端口、找文件、看进程、管理文件等）时，面对 PowerShell 的英文命令、参数和报错无从下手，只能上网搜索或问 AI 后盲目复制粘贴；不理解命令含义，复杂管道、转义符更难把握，出错也无法自救，效率低且有误操作风险。
++
++## Solution
++- 输入区以「AI 需求 / 命令」模式区分两类输入：AI 需求模式下说中文需求即可得到 PowerShell 命令与逐段中文解释，确认后才执行，需确认及以上分级命令二次确认；命令模式下输入命令回车直接经安全检查执行。
++- 输入命令时本地智能提示即时给出命令、参数与中文说明（签名库、常用外部工具与历史三路候选），离线可用。
++- 命令失败自动诊断：常见错误本地秒级给修复建议（本地规则命中不调用 AI），疑难错误由 AI 分析，修复命令同样先解释再确认。
++- 未配置 AI 或断网时仍可执行命令、用提示、搜中文速查库（本地模式）。
++- 多标签会话并行工作，各标签独立目录与历史；全部命令有历史可查，清空历史需二次确认。
++- 交付为 Windows 安装程序（向导安装 + 桌面快捷方式），安装后双击即用。
++
++## User Stories
++1. 作为命令使用者，我想在会话中执行一条命令并实时看到输出与退出码，以便知道命令做了什么（对应 Requirement：命令执行）
++2. 作为命令使用者，我想让工作目录与环境变量在多条命令之间保持，以便按位置继续操作（对应 Requirement：会话状态保持）
++3. 作为中文 Windows 用户，我想让应用优先使用 pwsh 7、没有或启动失败时自动回退 5.1，以便不需要自己管理版本（对应 Requirement：版本选择）
++4. 作为中文 Windows 用户，我想看到正确转换编码的中文输出，以便不遇到乱码（对应 Requirement：编码适配）
++5. 作为命令使用者，我想查询最近执行过的命令，以便回顾和复用（对应 Requirement：命令历史）
++6. 作为用户，我想每条命令都有风险等级，没有规则命中的命令默认也不低于需确认，以便执行前知道危险程度（对应 Requirement：风险分级）
++7. 作为不懂命令的用户，我想需确认及以上分级命令必须二次确认才执行，以便避免误操作（对应 Requirement：二次确认）
++8. 作为用户，我想 AI 生成的命令与人输的命令经过同样的安全检查，以便不被 AI 绕过（对应 Requirement：分级来源无关）
++9. 作为用户，我想 API key 加密保存且不在界面层留存副本，以便凭据不泄露（对应 Requirement：key 加密存储）
++10. 作为用户，我想 AI 回复流式出现，以便尽快看到结果（对应 Requirement：provider 流式调用）
++11. 作为用户，我想为 AI 配置代理，以便在受限网络下也能使用（对应 Requirement：代理支持）
++12. 作为不懂命令的用户，我想用中文描述需求就得到命令与逐段解释，以便明白命令在做什么（对应 Requirement：需求转命令）
++13. 作为不懂命令的用户，我想失败时看到原因与修复命令，以便自己解决问题（对应 Requirement：错误诊断）
++14. 作为用户，我想 AI 生成的命令同样要经我确认，以便不被静默执行（对应 Requirement：AI 产出过闸门）
++15. 作为没配 AI 的用户，我想断网也能搜中文任务得到命令，以便产品离线可用（对应 Requirement：速查库兜底）
++16. 作为用户，我想常见错误本地秒级诊断，以便不用等联网（对应 Requirement：本地诊断规则）
++17. 作为学习中的用户，我想查询命令的说明与参数，以便输入时有提示（对应 Requirement：提示数据源三路）
++18. 作为不懂命令的用户，我想在界面上看到命令卡片（命令、解释、风险标签），以便看完再决定执行（对应 Requirement：中文需求生成卡片）
++19. 作为用户，我想点执行后看到流式输出，以便了解执行过程（对应 Requirement：确认执行与输出）
++20. 作为用户，我想输入时弹出命令提示，以便不用记语法（对应 Requirement：智能命令提示）
++21. 作为用户，我想失败时自动看到诊断卡片，以便按建议修复（对应 Requirement：失败诊断展示）
++22. 作为用户，我想 AI 中断时保留已收内容并可重试，以便不用从头重来（对应 Requirement：断流恢复）
++23. 作为有经验的用户，我想用多标签并行工作，以便同时做几件事（对应 Requirement：多标签会话）
++24. 作为新用户，我想首次打开有引导配置 AI 或跳过，以便快速上手（对应 Requirement：首次启动引导）
++25. 作为用户，我想在设置里配置 key 并测试连通，以便确认 AI 可用（对应 Requirement：AI 配置与连通测试）
++26. 作为用户，我想未配 AI 时看到本地模式标注与配置入口，以便知道功能边界（对应 Requirement：降级状态可见）
++27. 作为用户，我想 provider、模型名等设置保存后能读回，以便配置不丢（对应 Requirement：设置数据存储）
++28. 作为用户，我想常见错误本地直接给建议而不调用 AI，以便诊断更快（对应 Requirement：诊断路由）
++29. 作为用户，我想中止执行中的命令，以便停掉不需要的运行（对应 Requirement：中止执行）
++30. 作为用户，我想在输出区点「停止」中止当前命令并看到已中止标注，以便随时刹车（对应 Requirement：执行中止）
++31. 作为懂一点命令的用户，我想切到「命令」模式直接输入命令回车执行并同样经过安全检查，以便 Enter 行为可预期（对应 Requirement：直接输入命令执行）
++32. 作为用户，我想清空历史前有二次确认，以免误删全部记录（对应 Requirement：清空历史需确认）
++33. 作为小白用户，我想用安装向导安装并在桌面生成快捷方式，以便装完双击就能用（对应 Requirement：安装程序）
++
++## Implementation Decisions
++- 增强壳形态，执行始终交给系统 PowerShell（优先 pwsh 7、启动失败或缺失时回退 5.1）——完整重写引擎解决不了「命令不懂」且工程量不可行。
++- 每条命令独立启动、Rust 维护会话状态（每条命令后查询目录与环境变量变化）——进程隔离、编码可控；代价是自定义变量不跨命令保留，目标用户无感。
++- AI 走核心统一网关、key DPAPI 加密（不在界面层长期驻留或缓存）、支持自配代理——key 不落盘不泄露、换模型不动界面、适配用户网络现实。
++- 智能提示用本地三路数据源（签名库、常用外部工具、用户历史），AI 只负责需求转命令与深度诊断——毫秒级、零费用、离线可用。
++
++## Testing Decisions
++- 自动验收：4 个 change 共 42 个自动化场景，执行、会话、编码、安全闸门等 12 条为基础回归长期保护，AI 生成质量与界面流程等 30 条为专项回归按需触发，由 dev-flow 逐条执行。
++- 真机验收：docs/qa/mvp-shell.md 列出 5 项只能真机验证的场景（中文输入法、GBK 真机输出、端到端体验、多标签手感、干净机安装）。
++
++## Out of Scope
++- 命令收藏夹、导出 .ps1 脚本、自动更新、macOS/Linux 支持、命令学习教程、托管 AI 服务（后续再议：用户点名才纳入）。
++
++## Further Notes
++知识基线：docs/knowledge/product.md, docs/knowledge/architecture.md
++分支：feat/issue-1
++
++## 执行项
++- [ ] #2 [change:core-engine] PowerShell 执行内核与会话状态
++- [ ] #3 [change:core-ai] AI 网关与本地知识层
++- [ ] #4 [change:ui-main] 主窗口界面与多标签会话
++- [ ] #5 [change:ui-setup] 首次引导与设置页
++
++<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-2.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-2.md
+new file
+--- /dev/null
++++ b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-2.md
+@@ -0,0 +1,54 @@
++# #2 [change:core-engine] PowerShell 执行内核与会话状态
++
++- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/2
++- 状态：open
++- 标签：执行:待执行、评审:待评审
++- 里程碑：无
++
++<!-- issue-read body lines=45 -->
++<!-- issue-sync sha256=ada8f568fda37dff737f204da46eb799e81e2fae08bdae7b3c16388159de340c source=bc52599f8f822a11d477af68e9ce3850a4543647eb92ad1c46fc7757844c3cae -->
++Part of #1
++
++## Parent
++#1
++
++## What to build
++现在：现在没有任何执行内核，界面层无法安全可控地执行 PowerShell 命令。
++之后：内核按会话执行命令（优先 pwsh 7、回退 5.1），实时返回输出与退出码，保持工作目录，中文输出不乱码；高危命令必须确认才执行；命令历史可查。
++
++## Acceptance criteria
++### 自动验收
++- [S1] 执行单条命令返回输出与退出码（验证：基础回归）
++- [S2] 工作目录与环境变量跨命令保持（验证：基础回归）
++- [S3] 优先 pwsh 7 回退 5.1（验证：基础回归）
++- [S4] GBK 输出不乱码（验证：基础回归）
++- [S5] 查询最近历史（验证：专项回归；触发：历史存储或查询接口变更）
++- [S6] 危险命令未经确认不执行、确认后执行（验证：基础回归）
++- [S7] 只读查询命令无需确认直接执行（验证：基础回归）
++- [S8] AI 生成命令走同一闸门（验证：基础回归）
++- [S9] 危险类别命令的分级（验证：基础回归）
++- [S10] 未识别命令与复合命令的 fail-safe 分级（验证：基础回归）
++<details><summary>其余 4 条</summary>
++
++- [S11] 中止执行中的命令（验证：专项回归；触发：执行生命周期变更）
++- [S12] 清空后全库不可查（验证：专项回归；触发：历史功能变更）
++- [S13] 内部调用不写入历史（验证：专项回归；触发：历史功能或签名查询变更）
++- [S14] 分级类别返回后果模板（验证：专项回归；触发：分级模板变更）
++
++</details>
++
++### 真机验收
++清单：docs/qa/mvp-shell.md
++- [Q2] 中文 Windows PowerShell 5.1 真机输出不乱码
++
++## Out of Scope
++- 不解析 PowerShell 语法
++- 不做长驻进程会话
++- 不做任何界面
++
++## Blocked by
++None - can start immediately
++
++凭证：openspec/changes/core-engine
++
++<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-3.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-3.md
+new file
+--- /dev/null
++++ b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-3.md
+@@ -0,0 +1,53 @@
++# #3 [change:core-ai] AI 网关与本地知识层
++
++- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/3
++- 状态：open
++- 标签：执行:待执行、评审:待评审
++- 里程碑：无
++
++<!-- issue-read body lines=44 -->
++<!-- issue-sync sha256=b5d13c0a3fc2ff17657d528613d877d9ba10818d2eec55a38fa956f9d6d8adb5 source=bc52599f8f822a11d477af68e9ce3850a4543647eb92ad1c46fc7757844c3cae -->
++Part of #1
++Blocked by: #2
++
++## Parent
++#1
++
++## What to build
++现在：现在没有 AI 接入与本地知识层，中文需求无法转成命令，失败无法诊断，离线场景没有兜底。
++之后：AI 网关支持多家模型流式调用（key 加密、可配代理）；中文需求返回命令与逐段解释，失败返回原因与修复命令；本地速查库、诊断规则库与命令签名查询提供离线兜底。
++
++## Acceptance criteria
++### 自动验收
++- [S1] key 加密落盘且读回可用（验证：基础回归）
++- [S2] 流式返回增量（验证：专项回归；触发：provider 实现、prompt 或模型变更，发布前）
++- [S3] 代理配置生效（验证：专项回归；触发：网络层变更）
++- [S4] 中文需求返回命令与逐段解释（验证：专项回归；触发：AI prompt、provider 或模型变更，发布前）
++- [S5] 失败命令返回原因与修复建议（验证：专项回归；触发：AI prompt、provider 或模型变更，发布前）
++- [S6] AI 修复命令需确认才执行（验证：基础回归）
++- [S7] AI 不可用时中文需求返回速查库结果（验证：基础回归）
++- [S8] 拼写错误给出相似命令建议（验证：专项回归；触发：诊断规则库变更）
++- [S9] 查询命令签名返回说明与参数（验证：专项回归；触发：签名查询或缓存变更）
++- [S10] 设置保存与读回（验证：专项回归；触发：设置存储变更）
++<details><summary>其余 2 条</summary>
++
++- [S11] 本地规则命中时不调用 AI（验证：专项回归；触发：诊断路由变更）
++- [S12] 外部工具与用户历史候选（验证：专项回归；触发：提示数据源变更）
++
++</details>
++
++### 真机验收
++清单：docs/qa/mvp-shell.md
++- [Q3] 端到端：说需求到看懂并执行
++
++## Out of Scope
++- 不做 AI 逐键实时提示
++- 不做托管 AI 服务
++- 不做本地模型推理
++
++## Blocked by
++- #2
++
++凭证：openspec/changes/core-ai
++
++<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-4.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-4.md
+new file
+--- /dev/null
++++ b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-4.md
+@@ -0,0 +1,55 @@
++# #4 [change:ui-main] 主窗口界面与多标签会话
++
++- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/4
++- 状态：open
++- 标签：执行:待执行、评审:待评审
++- 里程碑：无
++
++<!-- issue-read body lines=46 -->
++<!-- issue-sync sha256=bace3bb4485daf2b24beb52299dd21d7b06d6cf7a5facd337aa933528cdaecc8 source=bc52599f8f822a11d477af68e9ce3850a4543647eb92ad1c46fc7757844c3cae -->
++Part of #1
++Blocked by: #2, #3
++
++## Parent
++#1
++
++## What to build
++现在：现在没有任何界面，用户无法使用产品的任何能力。
++之后：主窗口提供输入区、命令卡片（命令、逐段解释、风险标签、执行按钮）、流式输出区与历史侧栏；输入时弹出本地提示；失败自动展示诊断卡片；多标签会话互相独立。
++
++## Acceptance criteria
++### 自动验收
++- [S1] 中文需求展示命令卡片（验证：专项回归；触发：UI 主流程变更，发布前）
++- [S2] 点击执行后输出流式展示（验证：专项回归；触发：UI 主流程变更，发布前）
++- [S3] 输入前缀弹出候选（验证：专项回归；触发：提示 UI 变更）
++- [S4] 失败后展示诊断卡片（验证：专项回归；触发：诊断 UI 变更）
++- [S5] 断流后可重试（验证：专项回归；触发：AI 交互流程变更）
++- [S6] 标签间状态互相独立（验证：专项回归；触发：标签会话变更）
++- [S7] 关闭执行中标签需确认（验证：专项回归；触发：标签会话变更）
++- [S8] 停止执行中的命令（验证：专项回归；触发：UI 主流程变更）
++- [S9] 手输命令直接执行并走闸门（验证：专项回归；触发：UI 主流程变更）
++- [S10] 模式切换决定 Enter 行为（验证：专项回归；触发：UI 主流程变更）
++<details><summary>其余 1 条</summary>
++
++- [S11] 诊断兜底失败显示不可用提示（验证：专项回归；触发：诊断兜底失败分支）
++
++</details>
++
++### 真机验收
++清单：docs/qa/mvp-shell.md
++- [Q1] 中文输入法在主输入框可用
++- [Q3] 端到端：说需求到看懂并执行
++- [Q4] 多标签切换与执行中任务的手感
++
++## Out of Scope
++- 不做主题切换与字体自定义
++- 不做命令收藏夹
++- 不做导出脚本
++
++## Blocked by
++- #2
++- #3
++
++凭证：openspec/changes/ui-main
++
++<!-- /issue-read body -->
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-5.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-5.md
+new file
+--- /dev/null
++++ b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/7/issue-5.md
+@@ -0,0 +1,43 @@
++# #5 [change:ui-setup] 首次引导与设置页
++
++- 链接：https://github.com/xiaoweizano/WinShellPilot/issues/5
++- 状态：open
++- 标签：执行:待执行、评审:待评审
++- 里程碑：无
++
++<!-- issue-read body lines=34 -->
++<!-- issue-sync sha256=b785a6069fdefc7e4c88f63f383098b1a394180e7fa7da833032bf7a424fc137 source=bc52599f8f822a11d477af68e9ce3850a4543647eb92ad1c46fc7757844c3cae -->
++Part of #1
++Blocked by: #3, #2, #4
++
++## Parent
++#1
++
++## What to build
++现在：现在没有首次引导与设置页，用户无法配置 AI，降级状态不可见。
++之后：首次启动引导可配置 AI 或跳过进入本地模式；设置页支持 provider、key（加密）、模型名、代理与连通测试；未配 AI 时本地模式标注与配置入口始终可达。
++
++## Acceptance criteria
++### 自动验收
++- [S1] 引导可跳过并进入本地模式（验证：专项回归；触发：引导流程变更）
++- [S2] 配置保存与连通测试（验证：专项回归；触发：设置流程变更）
++- [S3] 本地模式提示与配置入口（验证：专项回归；触发：降级提示变更）
++- [S4] 清空历史二次确认（验证：专项回归；触发：设置流程变更）
++- [S5] 安装后应用可启动（验证：专项回归；触发：打包配置变更）
++
++### 真机验收
++清单：docs/qa/mvp-shell.md
++- [Q5] 干净机器首次启动与引导
++
++## Out of Scope
++- 不做账号系统
++- 不做外观设置
++
++## Blocked by
++- #3
++- #2
++- #4
++
++凭证：openspec/changes/ui-setup
++
++<!-- /issue-read body -->
+diff --align-flow a/openspec/changes/core-ai/design.md b/openspec/changes/core-ai/design.md
+--- a/openspec/changes/core-ai/design.md
++++ b/openspec/changes/core-ai/design.md
+@@ -19,7 +19,8 @@
+ ## Decisions
+ 
+ - provider trait：`chat_stream(messages, options)`；OpenAI 兼容格式一个实现覆盖多家，Claude 单独实现；差异收敛在 provider 内。
+-- key 存储：DPAPI 加密（当前用户作用域）后写本地文件；读取时解密进内存，不写日志。
++- key 存储：DPAPI 加密（当前用户作用域）后写用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），不写安装目录；读取时解密进内存，不写日志。
++- 非 key 设置存储：provider、模型名、代理与引导完成标记存用户数据目录的设置文件（JSON），与 key 文件分离。
+ - 生成 prompt：要求模型返回结构化 JSON（命令、解释段落数组、风险标签），解析失败重试一次；风险标签最终以安全闸门分级为准，模型标签仅作展示参考；二次确认弹窗的后果文案由本地安全闸门按分级类别模板生成，不使用模型生成的解释。
+ - 诊断 prompt：输入包含命令、退出码、报错全文；输出原因分析 + 修复命令；修复命令必须经闸门（safety-gate 分级来源无关要求）。
+ - 诊断路由：本地规则命中直接返回且不调用 AI，未命中才回落 AI 诊断。
+diff --align-flow a/openspec/changes/core-ai/tasks.md b/openspec/changes/core-ai/tasks.md
+--- a/openspec/changes/core-ai/tasks.md
++++ b/openspec/changes/core-ai/tasks.md
+@@ -2,9 +2,9 @@
+ 
+ - [ ] 1.1 provider trait 与 OpenAI 兼容实现（流式、超时、重试）【验证 S2】
+ - [ ] 1.2 Claude provider 实现【验证 S2】
+-- [ ] 1.3 key DPAPI 加密存储与读取【验证 S1】
++- [ ] 1.3 key DPAPI 加密存储与读取（存用户数据目录）【验证 S1】
+ - [ ] 1.4 HTTP 代理配置支持【验证 S3】
+-- [ ] 1.5 非 key 设置（provider、模型名、代理）与引导完成标记的统一存储【验证 S10】
++- [ ] 1.5 非 key 设置（provider、模型名、代理）与引导完成标记的统一存储（存用户数据目录）【验证 S10】
+ 
+ ## 2. 命令助手
+ 
+diff --align-flow a/openspec/changes/core-engine/design.md b/openspec/changes/core-engine/design.md
+--- a/openspec/changes/core-engine/design.md
++++ b/openspec/changes/core-engine/design.md
+@@ -24,7 +24,7 @@
+ - 风险分级 fail-safe：无规则命中的命令一律不低于「需确认」，复合命令（分号、管道串联）按组成部分取最高风险；分级只增不减，保证未识别命令不会静默执行。
+ - 编码：优先通过启动参数强制 UTF-8 输出；对 5.1 按控制台代码页检测做 GBK 解码兜底。
+ - 中止：执行任务持有子进程句柄，中止时结束整个进程树；被中止的命令不捕获状态变化，会话状态以最后一条完成的命令为准。
+-- 历史用 SQLite（rusqlite），按标签页会话组织。
++- 历史用 SQLite（rusqlite），按标签页会话组织；库文件放用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），与安装目录分离。
+ - 引号转义兜底：对含复杂嵌套引号的命令改走临时脚本文件执行（对应 architecture.md 待验证项，验证后定稿）。
+ - 状态归属：会话状态只归内核；AI 层与 UI 只读查询。
+ 
+diff --align-flow a/openspec/changes/core-engine/tasks.md b/openspec/changes/core-engine/tasks.md
+--- a/openspec/changes/core-engine/tasks.md
++++ b/openspec/changes/core-engine/tasks.md
+@@ -14,5 +14,5 @@
+ 
+ ## 3. 历史存储
+ 
+-- [ ] 3.1 SQLite 历史表、写入与最近记录查询 API【验证 S5】
++- [ ] 3.1 SQLite 历史表、写入与最近记录查询 API（库文件存用户数据目录）【验证 S5】
+ - [ ] 3.2 清空命令历史 API（全库范围、执行中写入按清空后保留）【验证 S12】

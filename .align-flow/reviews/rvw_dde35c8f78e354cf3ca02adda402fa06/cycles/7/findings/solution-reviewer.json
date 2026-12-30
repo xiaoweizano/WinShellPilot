@@ -1,0 +1,99 @@
+{
+  "reviewer": "solution-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "AI API key 的加密存储与展示是本批核心内容：DPAPI 加密、明文不落盘、界面掩码与脱敏（core-ai S1、ui-setup S2）"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "清空命令历史不可恢复（ui-setup S4、core-engine S12）与卸载保留用户数据的承诺（ui-setup design、Q5 走查）"
+    },
+    {
+      "key": "external_exposure",
+      "evidence": "OpenAI 兼容 provider 支持用户自填 base URL，保存后 key 将随请求发往该自配地址（ui-setup design provider 预设）"
+    }
+  ],
+  "structure_judgement": {
+    "applicable": true,
+    "states": [
+      {
+        "name": "PowerShell 会话状态（工作目录、环境变量）",
+        "owners": ["openspec/changes/core-engine/design.md"]
+      },
+      {
+        "name": "命令历史（SQLite 库、查询与清空）",
+        "owners": ["openspec/changes/core-engine/specs/command-execution/spec.md", "openspec/changes/core-engine/tasks.md"]
+      },
+      {
+        "name": "签名缓存（SQLite）",
+        "owners": ["openspec/changes/core-ai/design.md"]
+      },
+      {
+        "name": "key 加密文件、非 key 设置 JSON 与用户数据目录路径约定",
+        "owners": ["openspec/changes/core-ai/design.md", "openspec/changes/ui-setup/design.md"]
+      },
+      {
+        "name": "风险分级规则与后果文案模板",
+        "owners": ["openspec/changes/core-engine/specs/safety-gate/spec.md"]
+      },
+      {
+        "name": "AI 降级触发清单与本地模式口径",
+        "owners": ["openspec/changes/core-ai/proposal.md", "openspec/changes/core-ai/specs/local-knowledge/spec.md", "openspec/changes/ui-setup/proposal.md", "openspec/changes/ui-main/proposal.md"]
+      }
+    ],
+    "signals": [
+      "AI 降级触发六项清单在 core-ai proposal、local-knowledge spec、ui-setup proposal、ui-main proposal 四处分别复述，改口径需多处同步",
+      "断流口径（保留已收内容加重试入口）在 core-ai proposal 与 ui-main proposal 两处复述",
+      "用户数据目录清单在 ui-setup design 单点定义、core-engine 与 core-ai design 引用，但清单漏列签名缓存库（见 S-18）"
+    ],
+    "conclusion": "keep",
+    "reason": "全部状态各有唯一归属：会话状态归内核，历史与分级归 core-engine，缓存、设置与 key 存储归 core-ai，路径约定归 ui-setup design 单点，无多维护者冲突。降级触发清单与断流口径的多处复述当前文字一致，属 proposal 对 spec 的概述，收敛属文档组织，不构成本批前置。",
+    "alternative": {
+      "structure": "把 AI 降级触发清单与断流口径收敛为 core-ai spec 与 proposal 单点定义，ui-setup 与 ui-main 只引用不复述",
+      "removes": [
+        "ui-setup proposal 与 ui-main proposal 的降级触发六项清单复述",
+        "ui-main proposal 旅程中诊断卡片断流口径的复述",
+        "core-ai local-knowledge spec 兜底条文中的触发清单复述"
+      ],
+      "keep_because": "四处复述当前逐字一致（core-ai proposal 降级路径条、local-knowledge spec 速查库兜底条、ui-setup proposal 降级状态提示条、ui-main proposal 关键分支条），无一处漂移。复述是 proposal 概述性条文而非可执行规则，规则本体在 spec 与 tasks。收敛只降低未来漂移概率，不改变任何行为、验收或任务，收益小于改四份材料的成本，故沿用"
+    }
+  },
+  "findings": [
+    {
+      "id": "S-18",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "动态获取并缓存到 SQLite，复用其编码适配保证中文 5.1 环境下输出不乱码",
+          "source": "openspec/changes/core-ai/design.md"
+        },
+        {
+          "quote": "命令历史库、设置文件与加密后的 key 文件统一放用户数据目录（Windows 当前用户应用数据目录下应用专属文件夹）",
+          "source": "openspec/changes/ui-setup/design.md"
+        }
+      ],
+      "plain_title": "签名缓存库位置未定",
+      "scenario": "实现者做 core-ai 任务 3.3 建签名缓存库时，各材料里找不到该库文件的存放位置约定。",
+      "consequence": "缓存库位置各自理解，可能写进安装目录，违反「与安装目录分离」决定并留下卸载残留。",
+      "recommendation": "本轮 core-engine/core-ai design 落地存储位置时，都引用 ui-setup design 的用户数据目录决定。该决定清单只列了历史、设置与 key 三个文件，签名缓存库缺位。建议在 ui-setup design 用户数据目录清单补一句，签名缓存库文件同放用户数据目录应用专属文件夹。core-ai design 签名查询决定同步补此位置。ui-setup tasks 3.2 与 Q5 的卸载保留清单同步补此项，或注明缓存可重建、卸载后允许消失。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/core-ai/tasks.md",
+          "docs/qa/mvp-shell.md"
+        ]
+      }
+    }
+  ]
+}
