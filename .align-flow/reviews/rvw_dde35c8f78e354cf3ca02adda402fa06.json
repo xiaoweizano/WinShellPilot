@@ -8,17 +8,17 @@
   },
   "artifact_key": "mvp-shell",
   "tier": "HEAVY",
-  "cycle": 4,
+  "cycle": 5,
   "status": "reviewing",
   "source_record": {
-    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\source-manifest.json",
-    "manifest_sha256": "2d8813fbf12b8f757e0c87ea4139c61c4136553e3f9ce0cd6eb82a5ad5ba8a0c",
+    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\source-manifest.json",
+    "manifest_sha256": "d8dc17ef991ce9439a5418bad9eb52d4936e2b067f62148016a0e23769cf414b",
     "record_kind": "source-manifest",
-    "prepared_cycle": 4
+    "prepared_cycle": 5
   },
   "workflow_runs": {
-    "knowledge_run_id": "run_698cdfa67cae4fe097834a8f2edfc429",
-    "output_run_id": "run_c74b51f431fd4e8db502c43e6963c936"
+    "knowledge_run_id": "run_5e618f786577464ca426996a120612f9",
+    "output_run_id": "run_4baec8b9e6ab49a1aa11c71173e9c655"
   },
   "question_index": [],
   "rulings": [
@@ -406,14 +406,16 @@
     {
       "topic_id": "T28",
       "title": "AI 回答中途断流时：是回落本地速查库，还是保留已生成内容等待重试？",
-      "disposition": "ruled",
+      "disposition": "out_of_scope",
       "first_cycle": 3,
-      "last_cycle": 3,
+      "last_cycle": 4,
       "finding_ids": [
         "A-17",
-        "I-1"
+        "I-1",
+        "S-13",
+        "A-19"
       ],
-      "note": "A"
+      "note": "另开新意图：在 core-ai 的 local-knowledge spec 速查库兜底条文明确「连接建立后未收到任何增量即断开」的归属（按尚未产生内容处理走回落速查库，或先走断流重试、连续若干次仍无增量再回落），并同步 ui-main 断流条目"
     },
     {
       "topic_id": "T29",
@@ -447,12 +449,36 @@
         "I-2"
       ],
       "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T32",
+      "title": "卸载验证并入 Q5 但清单无此内容",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "S-14",
+        "A-18"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    },
+    {
+      "topic_id": "T33",
+      "title": "诊断的 AI 兜底失败时界面行为无条文",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
     }
   ],
   "ledger_folded_cycles": [
     1,
     2,
-    3
+    3,
+    4
   ],
   "cycle_history": [
     {
@@ -590,6 +616,23 @@
       "workflow_runs": {
         "knowledge_run_id": "run_3d15c7ccd1564fc0a8419fb2014c2e1d",
         "output_run_id": "run_2f0df734ff0649faaaa669c21c6783cb"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 4,
+      "status": "reviewing",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\source-manifest.json",
+        "manifest_sha256": "2d8813fbf12b8f757e0c87ea4139c61c4136553e3f9ce0cd6eb82a5ad5ba8a0c",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 4
+      },
+      "question_index": [],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_698cdfa67cae4fe097834a8f2edfc429",
+        "output_run_id": "run_c74b51f431fd4e8db502c43e6963c936"
       },
       "reason": "source-or-protocol-changed"
     }

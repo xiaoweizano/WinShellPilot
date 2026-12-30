@@ -1,0 +1,102 @@
+{
+  "reviewer": "adversarial-reviewer",
+  "role": "adversary",
+  "requested_model": "router/adversary",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "BYOK key 加密存储是本批核心安全条款：core-ai specs/ai-gateway/spec.md [S1]「存储文件中不含该 key 的明文」为基础回归，key 走 Windows DPAPI（当前用户作用域），ui-setup 要求掩码输入与脱敏展示。本轮改动未触及任何 key 条款，cycle 1 A-2 裁决后的口径（architecture.md「key 不在界面层长期驻留或缓存，输入后立即交核心加密保存」）未变，对抗构造未找到新反例，仅作风险面记录。"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "本轮 Q5 通过标准新增「卸载后安装文件被移除，且历史、设置与加密 key 保留」，ui-setup [S4] 清空历史确认框写明不可恢复；卸载保留承诺依赖用户数据存放位置这一未写明前提，见 A-20。"
+    }
+  ],
+  "structure_judgement": {
+    "applicable": true,
+    "states": [
+      {
+        "name": "本地模式降级状态（AI 请求阶段失败判定）",
+        "owners": [
+          "openspec/changes/core-ai/proposal.md",
+          "openspec/changes/ui-main/proposal.md",
+          "openspec/changes/ui-setup/proposal.md"
+        ]
+      },
+      {
+        "name": "命令历史与设置、加密 key 的持久化数据",
+        "owners": [
+          "openspec/changes/core-engine/proposal.md",
+          "openspec/changes/core-ai/specs/ai-gateway/spec.md",
+          "openspec/changes/ui-setup/tasks.md"
+        ]
+      }
+    ],
+    "signals": [
+      "同一条降级/兜底提示规则在 core-ai、ui-main、ui-setup 三个 proposal 中分别改写，本轮三处同步收窄回落口径并各补一句诊断兜底失败展示"
+    ],
+    "conclusion": "keep",
+    "reason": "降级状态判定唯一归核心网关调用结果、展示唯一归 ui-main、配置状态来源归 ui-setup，分工已在条文写明（ui-setup proposal 括号注明「展示归属 ui-main，本 change 提供状态来源」）；三处是 proposal 层对同一规则的声明重复，不是实现层多维护者，无状态双写。本轮三处口径同步后与 ai-gateway spec S7「尚未产生内容即失败才回落、流式中断走断流重试」一致。",
+    "alternative": {
+      "structure": "把降级触发场景与兜底展示规则收敛为 core-ai 单一声明，ui-main/ui-setup 的 proposal 改为引用该条文",
+      "removes": [
+        "core-ai、ui-main、ui-setup 三个 proposal 对同一降级触发清单（未配 key、断网、认证失败、配额不足、请求超时、服务端错误）的重复维护"
+      ],
+      "keep_because": "三处重复只存在于 proposal 声明层，spec 层各有唯一归属（core-ai specs/ai-gateway 降级条文、ui-main S3/S5、ui-setup S3），实现上无双重维护点；本轮已证明三处能一次同步改齐，收敛声明的收益小于改动代价，不构成本批前置重构。"
+    }
+  },
+  "findings": [
+    {
+      "id": "A-20",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "卸载后安装文件被移除，且历史、设置与加密 key 保留",
+          "source": "docs/qa/mvp-shell.md"
+        },
+        {
+          "quote": "卸载经系统控制面板移除全部安装文件（用户数据保留）",
+          "source": "openspec/changes/ui-setup/design.md"
+        },
+        {
+          "quote": "卸载行为：控制面板卸载移除全部安装文件，保留历史、设置与加密 key（真机，并入 Q5 走查）",
+          "source": "openspec/changes/ui-setup/tasks.md"
+        }
+      ],
+      "plain_title": "卸载保留承诺缺数据目录位置决定",
+      "scenario": "用户装机使用产生历史后，经系统控制面板卸载本产品（Q5 走查路径）",
+      "consequence": "数据若写在安装目录，卸载连带删除历史、设置与加密 key，丢失不可恢复且 Q5 验收失败",
+      "recommendation": "本次改动（docs/qa/mvp-shell.md Q5 通过标准新增「卸载后安装文件被移除，且历史、设置与加密 key 保留」）沿因果链暴露了未改动文件里的旧缺口：全部材料（ui-setup proposal/design/tasks、core-engine proposal「命令历史持久化（SQLite）」、core-ai ai-gateway spec「存储文件」、architecture.md「持久化（SQLite：历史、缓存；key 用 DPAPI 加密）」）都只说存本地，从未写明历史库、设置 JSON 与 DPAPI key 文件放在哪个目录、与安装目录是什么关系。卸载保留承诺要成立，必须保证这三类用户数据写在安装目录之外；若实现把数据放进安装目录（Inno Setup/NSIS/WiX 卸载默认清空 {app} 目录，数据放 {app}\\data 是常见写法），「移除全部安装文件」会连带删除全部用户数据，Q5 验收失败且丢失不可逆。建议在 ui-setup/design.md 打包决定补一条数据位置决定：历史、设置与加密 key 固定写用户数据目录（如 %APPDATA% 下应用专属目录），安装程序卸载只清理安装目录与快捷方式；ui-setup/tasks.md 3.1 打包任务同步写明用户数据目录不属于安装文件，Q5 走查时核对数据目录未被卸载触碰。"
+    },
+    {
+      "id": "A-21",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "AI 诊断兜底失败时展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "诊断兜底失败：AI 诊断兜底失败（同降级触发场景）且本地规则库未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "界面自动出现诊断卡片（原因分析），修复命令以待确认卡片呈现，不自动执行",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        }
+      ],
+      "plain_title": "诊断兜底失败条文与S4验收冲突",
+      "scenario": "断网时执行一条本地规则库接不住的失败命令",
+      "consequence": "proposal 要求出不可用提示，S4 要求自动出原因分析诊断卡片，同一场景验收二选一必错",
+      "recommendation": "本次改动（openspec/changes/ui-main/proposal.md 用户旅程第 5 步新增「AI 诊断兜底失败时展示…不出空卡片」，及 core-ai proposal 同款条文）暴露了未改动文件 specs/main-window/spec.md 中 S4 场景的前提缺口：S4 的 WHEN 只写「一条命令执行失败」、THEN 要求「界面自动出现诊断卡片（原因分析）」，未限定 AI 可用或本地规则可命中。在「断网且本地规则未命中」场景——正是本轮新增条文的核心场景——按新条文出「AI 诊断不可用」提示而非原因分析诊断卡片，S4 照字面验收失败；S4 的验证触发是「诊断 UI 变更」，本轮恰属此触发，验收执行必然撞上。建议把 S4 场景的 WHEN 补前提（如「本地规则可命中或 AI 兜底可用时」），或把 THEN 放宽为「出现诊断卡片或『AI 诊断不可用』提示」，同步对齐 issue-4 的 S4 描述；不可用提示分支的验收已有 core-ai/ui-main proposal 条文承接，无需另立 S 编号。"
+    }
+  ]
+}
