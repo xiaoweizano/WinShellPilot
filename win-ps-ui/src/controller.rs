@@ -371,24 +371,28 @@ impl Controller {
     }
 
     /// 采纳选中候选：补全到输入框并收起弹层（先补全再回车，S3）。
+    /// 补全只动命令名，已输入的参数保留（见 `completed_text`）。
     pub fn suggestion_commit(&self) {
-        let selected = {
-            let mut g = self.inner.lock().expect("controller lock");
-            let active = g.active;
-            let tab = g.tabs.get_mut(active);
-            match tab {
-                Some(t) if !t.suggestions.is_empty() => {
-                    let item = t.suggestions[t.suggestion_index.min(t.suggestions.len() - 1)].clone();
-                    t.suggestions.clear();
-                    t.suggestion_index = 0;
-                    Some(item)
-                }
-                _ => None,
-            }
-        };
-        if let Some(item) = selected {
-            self.set_input_text(item.text);
+        let selected = self.take_selected_suggestion();
+        if let Some(text) = selected {
+            let current = self.input_text();
+            self.set_input_text(completed_text(&current, &text));
         }
+    }
+
+    /// 取出当前选中的候选文本并收起弹层（无候选时 None）。
+    fn take_selected_suggestion(&self) -> Option<String> {
+        let mut g = self.inner.lock().expect("controller lock");
+        let active = g.active;
+        let tab = g.tabs.get_mut(active)?;
+        if tab.suggestions.is_empty() {
+            return None;
+        }
+        let index = tab.suggestion_index.min(tab.suggestions.len() - 1);
+        let text = tab.suggestions[index].text.clone();
+        tab.suggestions.clear();
+        tab.suggestion_index = 0;
+        Some(text)
     }
 
     /// 点击指定候选（等价采纳该候选）。
@@ -653,8 +657,9 @@ impl Controller {
 
     // ---------- 输入提交（Enter 行为由模式决定，S10） ----------
 
-    /// 输入区回车提交：AI 模式交给 AI 生成命令卡片；命令模式经安全闸门
-    /// 直接执行（同走闸门，需确认及以上二次确认，S9）。提交后清空输入框。
+    /// 输入区回车提交：AI 模式交给 AI 生成命令卡片；命令模式先按选中候选
+    /// 补全到输入框（保留已输入参数）再回车经安全闸门执行（S3/S9/S10）。
+    /// 提交后清空输入框。
     pub fn submit_input(&self) {
         let text = self.input_text();
         let trimmed = text.trim().to_string();
@@ -663,9 +668,23 @@ impl Controller {
         }
         match self.mode() {
             InputMode::Ai => self.submit_ai_request(&trimmed),
-            InputMode::Command => self.execute_command(&trimmed, CommandSource::User, false, None),
+            InputMode::Command => {
+                // 采纳候选与回车是同一次动作：补全后立即执行（不把整段输入换成
+                // 候选文本后停下来等第二次回车，参数也不丢），弹层收起。
+                let command = self.complete_selected_suggestion(&trimmed);
+                self.execute_command(&command, CommandSource::User, false, None);
+            }
         }
         self.set_input_text("");
+    }
+
+    /// 命令模式回车时采纳选中候选：取当前候选与已输入文本合成补全后的命令；
+    /// 无候选时返回原输入。
+    fn complete_selected_suggestion(&self, typed: &str) -> String {
+        match self.take_selected_suggestion() {
+            Some(text) => completed_text(typed, &text),
+            None => typed.to_string(),
+        }
     }
 
     // ---------- 执行管道（tokio 桥接核心，S2） ----------
@@ -1064,5 +1083,58 @@ pub fn risk_label(level: RiskLevel) -> &'static str {
         RiskLevel::Safe => "安全",
         RiskLevel::NeedsConfirmation => "需确认",
         RiskLevel::Dangerous => "危险",
+    }
+}
+
+/// 候选补全：把已输入文本与选中的候选合成补全后的输入文本。
+///
+/// - 候选是已输入内容的延伸（`Get-Proc` → `Get-Process`、`git st` → `git status`）：
+///   整段采纳候选；
+/// - 已输入参数（输入含多个 token）：只把命令名（首个 token）补全为候选的命令名，
+///   已输入参数原样保留（`Get-ChildItem C:\Windows` 不动、`Get-Chi C:\Windows` →
+///   `Get-ChildItem C:\Windows`）；候选自带参数且输入参数是其前缀时一并补全；
+/// - 候选与输入不同前缀：原样保留输入（不覆盖用户已写的内容）。
+fn completed_text(typed: &str, candidate: &str) -> String {
+    let typed = typed.trim();
+    let candidate = candidate.trim();
+    if typed.is_empty() || candidate.is_empty() {
+        return candidate.to_string();
+    }
+    let lower_typed = typed.to_lowercase();
+    let lower_candidate = candidate.to_lowercase();
+    if lower_candidate.starts_with(&lower_typed) {
+        return candidate.to_string();
+    }
+    let (typed_head, typed_rest) = split_head(typed);
+    let (cand_head, cand_rest) = split_head(candidate);
+    let cand_head_lower = cand_head.to_lowercase();
+    if typed_rest.is_empty() {
+        // 输入只有命令名：候选命令名以输入为首缀时采纳候选整段
+        if cand_head_lower.starts_with(&typed_head.to_lowercase()) {
+            return candidate.to_string();
+        }
+        return typed.to_string();
+    }
+    // 输入带参数：命令名以输入命令名为前缀时只替换命令名，参数保留
+    if cand_head_lower.starts_with(&typed_head.to_lowercase()) {
+        let rest = if !cand_rest.is_empty()
+            && cand_rest
+                .to_lowercase()
+                .starts_with(&typed_rest.to_lowercase())
+        {
+            cand_rest
+        } else {
+            typed_rest
+        };
+        return format!("{cand_head} {rest}");
+    }
+    typed.to_string()
+}
+
+/// 拆出首个空白分隔的 token（命令名）与其余参数文本。
+fn split_head(text: &str) -> (&str, &str) {
+    match text.split_once(char::is_whitespace) {
+        Some((head, rest)) => (head, rest.trim_start()),
+        None => (text, ""),
     }
 }

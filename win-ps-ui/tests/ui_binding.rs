@@ -126,3 +126,43 @@ async fn ui_arrow_keys_move_suggestion_selection() {
     // 方向键不应被当成文本输入
     assert_eq!(controller.input_text(), "Get-Pro", "方向键不应修改输入框文本");
 }
+
+/// P1-4：命令模式下候选弹层可见时在输入框按 Enter——同一次回车按选中候选
+/// 补全到输入框后经闸门执行（保留已输入参数），而不是把输入框整段换成
+/// 候选文本后停下来等第二次回车。
+#[tokio::test]
+async fn ui_enter_with_suggestions_completes_and_executes() {
+    use win_ps_ui::{OutputPhase, SuggestionItem};
+
+    let mock_source = common::MockSuggestSource::new(vec![SuggestionItem {
+        text: "Write-Output".into(),
+        description: "输出文本到控制台".into(),
+        detail: "-InputObject <Object>".into(),
+    }]);
+    let (controller, _mock) = common::make_controller_with_suggest(vec![], mock_source);
+    let app = build(&controller);
+
+    controller.set_mode(InputMode::Command);
+    // 输入命令名（不完整）+ 参数：弹层可见并选中候选 Write-Output
+    controller.input_changed("Write-Out '界面参数保留'");
+    common::wait_suggestions(&controller).await;
+    win_ps_ui::app::refresh(&app, &controller);
+    assert!(app.get_suggestions_visible(), "候选弹出层应可见");
+
+    // 输入框里按 Enter：一次回车完成「补全 + 执行」
+    press_key(&app, Key::Return);
+    common::wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let tab = controller.active_tab().unwrap();
+    assert!(
+        tab.output_lines
+            .iter()
+            .any(|line| line.contains("界面参数保留")),
+        "回车应补全命令名并保留参数执行：{:?}",
+        tab.output_lines
+    );
+    assert!(
+        controller.active_suggestions().is_empty(),
+        "回车执行后候选弹层收起"
+    );
+    assert_eq!(controller.input_text(), "", "提交后输入框清空");
+}

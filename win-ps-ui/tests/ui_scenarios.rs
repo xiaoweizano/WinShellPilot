@@ -522,6 +522,56 @@ async fn s9_command_mode_gates_by_risk_level() {
     );
 }
 
+/// S9 补充（P1-4）：命令模式下候选弹层可见时回车——按选中候选补全到输入框后
+/// 同一次回车就经闸门执行；已输入的参数保留（不把输入框整段替换成候选命令名，
+/// 也不要求再按一次 Enter）。
+#[tokio::test]
+async fn s9_command_mode_enter_with_suggestions_completes_and_executes() {
+    use win_ps_ui::InputMode;
+
+    let mock_source = common::MockSuggestSource::new(vec![
+        win_ps_ui::SuggestionItem {
+            text: "Write-Output".into(),
+            description: "输出文本到控制台".into(),
+            detail: "-InputObject <Object>".into(),
+        },
+        win_ps_ui::SuggestionItem {
+            text: "Write-Host".into(),
+            description: "写入主机输出".into(),
+            detail: String::new(),
+        },
+    ]);
+    let (controller, _mock) = make_controller_with_suggest(vec![], mock_source);
+    controller.set_mode(InputMode::Command);
+
+    // 带参数输入：选中候选为命令名 Write-Output；回车应保留参数并一次执行成功
+    controller.input_changed("Write-Output '参数保留'");
+    wait_suggestions(&controller).await;
+    controller.submit_input();
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let tab = controller.active_tab().unwrap();
+    assert!(
+        tab.output_lines.iter().any(|line| line.contains("参数保留")),
+        "参数应保留并执行成功：{:?}",
+        tab.output_lines
+    );
+    assert!(
+        controller.active_suggestions().is_empty(),
+        "回车执行后候选弹层应收起"
+    );
+    assert_eq!(controller.input_text(), "", "提交后输入框清空");
+
+    // 不完整前缀：回车按候选补全为 Write-Output（无参数）后执行一次成功
+    controller.input_changed("Write-Out");
+    wait_suggestions(&controller).await;
+    controller.submit_input();
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    assert!(
+        controller.active_suggestions().is_empty(),
+        "补全执行后候选弹层应收起"
+    );
+}
+
 /// S2 THEN（卡片路径）：在命令卡片上点击「执行」→ 输出区随执行实时出现
 /// 输出内容，完成后显示退出状态，卡片状态同步流转。
 #[tokio::test]
