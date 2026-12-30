@@ -295,6 +295,15 @@ impl Controller {
         apply(&self.inner, |g| g.mode = mode);
     }
 
+    /// 切换输入模式（Ctrl+M 快捷键；AI 需求 ↔ 命令）。
+    pub fn toggle_mode(&self) {
+        let next = match self.mode() {
+            InputMode::Ai => InputMode::Command,
+            InputMode::Command => InputMode::Ai,
+        };
+        self.set_mode(next);
+    }
+
     pub fn input_text(&self) -> String {
         self.inner.lock().expect("controller lock").input_text.clone()
     }

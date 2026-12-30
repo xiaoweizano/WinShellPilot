@@ -30,11 +30,22 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
     {
         let controller = Arc::clone(&controller);
         app.on_toggle_mode(move || {
-            let next = match controller.mode() {
-                InputMode::Ai => InputMode::Command,
-                InputMode::Command => InputMode::Ai,
-            };
-            controller.set_mode(next);
+            controller.toggle_mode();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_select_mode(move |mode| {
+            controller.set_mode(match mode {
+                ModeKind::Ai => InputMode::Ai,
+                ModeKind::Command => InputMode::Command,
+            });
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_suggestion_move(move |delta| {
+            controller.suggestion_move(delta as isize);
         });
     }
     {

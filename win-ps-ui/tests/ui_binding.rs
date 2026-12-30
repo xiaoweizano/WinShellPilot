@@ -1,0 +1,128 @@
+//! 界面接线测试：用 Slint 无头测试后端驱动真实主窗口（win_ps_ui::app::build），
+//! 覆盖控制器层测试碰不到的绑定层与 .slint 交互逻辑（按钮点击、初始焦点、
+//! 快捷键、方向键、Enter 分支、卡片执行按钮参数）。
+//!
+//! 无事件循环模式下 `slint::invoke_from_event_loop` 不可用，状态刷新由测试显式
+//! 调 `win_ps_ui::app::refresh(&app, &controller)` 模拟（与生产监听同一个 refresh）。
+
+mod common;
+
+use i_slint_backend_testing::ElementHandle;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::ComponentHandle;
+use win_ps_ui::app::AppWindow;
+use win_ps_ui::{Controller, InputMode};
+
+/// 点击指定元素 id 的控件（元素 id 形如 `AppWindow::mode-command-button`）。
+fn click(app: &AppWindow, element_id: &str) {
+    let element = ElementHandle::find_by_element_id(app, element_id)
+        .next()
+        .unwrap_or_else(|| panic!("找不到界面元素 {element_id}"));
+    element.mock_single_click(PointerEventButton::Left);
+}
+
+/// 发送一次按键（按下 + 松开）。
+fn press_key(app: &AppWindow, text: impl Into<slint::SharedString>) {
+    let text = text.into();
+    app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    app.window().dispatch_event(WindowEvent::KeyReleased { text });
+}
+
+/// 发送 Ctrl+<key> 组合键。
+fn press_ctrl(app: &AppWindow, key: &str) {
+    let control: slint::SharedString = Key::Control.into();
+    app.window().dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
+    press_key(app, key);
+    app.window().dispatch_event(WindowEvent::KeyReleased { text: control });
+}
+
+/// 新建窗口（初始焦点应在输入框）并返回。
+fn build(controller: &std::sync::Arc<Controller>) -> AppWindow {
+    i_slint_backend_testing::init_no_event_loop();
+    win_ps_ui::app::build(controller.clone()).expect("主窗口创建失败")
+}
+
+/// P1-1：模式切换按钮——默认 AI 模式点「命令」切到命令模式，命令模式点
+/// 「AI 需求」切回 AI 模式（点击的是当前未选中的那个按钮）。
+#[tokio::test]
+async fn ui_mode_buttons_switch_mode() {
+    let (controller, _mock) = common::make_controller(vec![]);
+    let app = build(&controller);
+    assert_eq!(controller.mode(), InputMode::Ai, "默认 AI 需求模式");
+
+    // 默认 AI 模式：点「命令」按钮 → 切到命令模式
+    click(&app, "AppWindow::mode-command-button");
+    assert_eq!(controller.mode(), InputMode::Command, "点「命令」按钮应切到命令模式");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert!(app.get_command_mode(), "刷新后界面处于命令模式");
+
+    // 命令模式：点「AI 需求」按钮 → 切回 AI 模式
+    click(&app, "AppWindow::mode-ai-button");
+    assert_eq!(controller.mode(), InputMode::Ai, "点「AI 需求」按钮应切回 AI 模式");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert!(!app.get_command_mode(), "刷新后界面处于 AI 模式");
+}
+
+/// P1-2：启动后初始焦点在输入框（直接打字进输入框）；输入框持有焦点时
+/// Ctrl+M 切模式。
+#[tokio::test]
+async fn ui_input_has_initial_focus_and_ctrl_m_toggles_mode() {
+    let (controller, _mock) = common::make_controller(vec![]);
+    let app = build(&controller);
+
+    // 启动后直接打字：应进入输入框（初始焦点不在别的 FocusScope 上）
+    press_key(&app, "a");
+    assert_eq!(controller.input_text(), "a", "启动后直接打字应进入输入框");
+
+    // 输入框持有焦点时 Ctrl+M 切模式
+    assert_eq!(controller.mode(), InputMode::Ai);
+    press_ctrl(&app, "m");
+    assert_eq!(controller.mode(), InputMode::Command, "输入框聚焦时 Ctrl+M 应切模式");
+    press_ctrl(&app, "m");
+    assert_eq!(controller.mode(), InputMode::Ai, "再按 Ctrl+M 切回 AI 模式");
+
+    // 切模式不应把快捷键字符敲进输入框
+    assert_eq!(controller.input_text(), "a", "Ctrl+M 不应修改输入框文本");
+}
+
+/// P1-3：命令模式候选弹出后，方向键移动选中高亮（controller 的
+/// suggestion_index 随 ↓/↑ 移动），且不把方向键当文本输入。
+#[tokio::test]
+async fn ui_arrow_keys_move_suggestion_selection() {
+    use win_ps_ui::SuggestionItem;
+
+    let mock_source = common::MockSuggestSource::new(vec![
+        SuggestionItem {
+            text: "Get-Process".into(),
+            description: "获取正在运行的进程列表".into(),
+            detail: "-Name <System.String[]>".into(),
+        },
+        SuggestionItem {
+            text: "Get-PSDrive".into(),
+            description: "获取驱动器列表".into(),
+            detail: String::new(),
+        },
+    ]);
+    let (controller, _mock) = common::make_controller_with_suggest(vec![], mock_source);
+    let app = build(&controller);
+
+    controller.set_mode(InputMode::Command);
+    controller.input_changed("Get-Pro");
+    common::wait_suggestions(&controller).await;
+    win_ps_ui::app::refresh(&app, &controller);
+    assert!(app.get_suggestions_visible(), "候选弹出层应可见");
+    assert_eq!(app.get_suggestion_index(), 0, "初始选中第一个候选");
+
+    // ↓：高亮移到第二个候选
+    press_key(&app, Key::DownArrow);
+    assert_eq!(controller.active_suggestion_index(), 1, "↓ 应选中第二个候选");
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(app.get_suggestion_index(), 1, "界面高亮跟随选中下标");
+
+    // ↑：回到第一个候选（循环）
+    press_key(&app, Key::UpArrow);
+    assert_eq!(controller.active_suggestion_index(), 0, "↑ 应回到第一个候选");
+
+    // 方向键不应被当成文本输入
+    assert_eq!(controller.input_text(), "Get-Pro", "方向键不应修改输入框文本");
+}

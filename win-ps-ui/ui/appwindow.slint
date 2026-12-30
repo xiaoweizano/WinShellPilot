@@ -7,6 +7,11 @@ export struct SegmentData {
     explanation: string,
 }
 
+export enum ModeKind {
+    ai,
+    command,
+}
+
 export enum CardStatusKind {
     ready,
     awaiting-confirmation,
@@ -72,6 +77,8 @@ export component AppWindow inherits Window {
     preferred-width: 960px;
     preferred-height: 640px;
     background: #f4f4f4;
+    // 初始焦点交给输入框（启动后可直接打字；快捷键也由输入框接管）
+    forward-focus: input-field;
 
     in property <[CardData]> cards;
     in property <[string]> output-lines;
@@ -99,6 +106,8 @@ export component AppWindow inherits Window {
 
     callback submit-input();
     callback toggle-mode();
+    callback select-mode(ModeKind);
+    callback suggestion-move(int);
     callback execute-card(int);
     callback stop-execution();
     callback confirm-execute();
@@ -422,13 +431,13 @@ export component AppWindow inherits Window {
                         spacing: 4px;
                         HorizontalLayout {
                             spacing: 6px;
-                            Button {
-                                text: root.command-mode ? "命令" : "● AI 需求";
-                                clicked => { if (!root.command-mode) { root.toggle-mode(); } }
+                            mode-ai-button := Button {
+                                text: root.command-mode ? "AI 需求" : "● AI 需求";
+                                clicked => { root.select-mode(ModeKind.ai); }
                             }
-                            Button {
+                            mode-command-button := Button {
                                 text: root.command-mode ? "● 命令" : "命令";
-                                clicked => { if (root.command-mode) { root.toggle-mode(); } }
+                                clicked => { root.select-mode(ModeKind.command); }
                             }
                             Text {
                                 text: root.mode-hint;
@@ -437,11 +446,26 @@ export component AppWindow inherits Window {
                                 vertical-alignment: center;
                             }
                         }
-                        LineEdit {
+                        input-field := LineEdit {
                             text <=> root.input-text;
                             placeholder-text: root.command-mode ? "输入命令，Enter 执行" : "用中文描述你想做的事";
                             accepted => { root.submit-input(); }
                             edited(text) => { root.input-edited(text); }
+                            // 输入框持有焦点时的按键：Ctrl+M 切模式；候选可见时方向键选候选
+                            key-pressed(e) => {
+                                if (e.modifiers.control && e.text == "m") {
+                                    root.toggle-mode();
+                                    accept
+                                } else if (e.text == Key.UpArrow && root.suggestions-visible && root.suggestions.length > 0) {
+                                    root.suggestion-move(-1);
+                                    accept
+                                } else if (e.text == Key.DownArrow && root.suggestions-visible && root.suggestions.length > 0) {
+                                    root.suggestion-move(1);
+                                    accept
+                                } else {
+                                    reject
+                                }
+                            }
                         }
                     }
                     // 智能提示弹出层（命令模式输入前缀时，向上弹出）
@@ -525,19 +549,6 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    // 模式切换快捷键（Ctrl+M；焦点在输入框时由输入框接管按键）
-    FocusScope {
-        init => { self.focus(); }
-        key-pressed(e) => {
-            if (e.modifiers.control && e.text == "m") {
-                root.toggle-mode();
-                accept
-            } else {
-                reject
             }
         }
     }
