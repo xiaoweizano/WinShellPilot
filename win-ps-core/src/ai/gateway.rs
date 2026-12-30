@@ -212,6 +212,57 @@ impl AiGateway {
         .await
     }
 
+    /// 「请求阶段重试 + 断流映射 + 结构化解析失败重试一次」的共享骨架
+    /// （design：解析失败重试一次；generate 与 diagnose 两个 prompt 场景
+    /// 同一设计要求的落地，参数化 parse 与 outcome 映射后共用）。
+    ///
+    /// - 断流（`StreamInterrupted`）→ `on_interrupted(partial)` 作为结果返回；
+    /// - 其他请求阶段失败先问 `fallback`：返回 `Some(outcome)` 则作为结果
+    ///   （生成路径用它回落速查库），否则原样返回错误；
+    /// - 解析失败：附原输出与纠错要求重试一次，仍失败包装
+    ///   `AiError::Parse（已重试一次）`。
+    async fn structured_chat<T, O>(
+        &self,
+        messages: &mut Vec<ChatMessage>,
+        parse: impl Fn(&str) -> std::result::Result<T, String>,
+        retry_prompt: &str,
+        fallback: impl Fn(&AiError) -> Option<O>,
+        on_interrupted: impl Fn(String) -> O,
+        on_ai: impl Fn(T) -> O,
+    ) -> std::result::Result<O, AiError> {
+        let text = match self.chat_with_retry(messages).await {
+            Ok(t) => t,
+            Err(AiError::StreamInterrupted { partial, .. }) => {
+                return Ok(on_interrupted(partial));
+            }
+            Err(e) => match fallback(&e) {
+                Some(outcome) => return Ok(outcome),
+                None => return Err(e),
+            },
+        };
+        match parse(&text) {
+            Ok(parsed) => return Ok(on_ai(parsed)),
+            Err(first_error) => {
+                // 解析失败重试一次：附原输出与纠错要求（design）
+                messages.push(ChatMessage::assistant(text));
+                messages.push(ChatMessage::user(format!(
+                    "{}\n解析错误：{first_error}",
+                    retry_prompt
+                )));
+            }
+        }
+        let text = match self.chat_with_retry(messages).await {
+            Ok(t) => t,
+            Err(AiError::StreamInterrupted { partial, .. }) => {
+                return Ok(on_interrupted(partial));
+            }
+            Err(e) => return Err(e),
+        };
+        parse(&text)
+            .map(on_ai)
+            .map_err(|e| AiError::Parse(format!("结构化解析失败（已重试一次）：{e}")))
+    }
+
     /// 中文需求 → 命令 + 逐段解释 + 风险标签（S4）。
     ///
     /// - 请求阶段失败自动重试（网络/超时/5xx）；断流返回
@@ -225,42 +276,24 @@ impl AiGateway {
             ChatMessage::system(command_system_prompt()),
             ChatMessage::user(command_user_prompt(request)),
         ];
-        let text = match self.chat_with_retry(&messages).await {
-            Ok(t) => t,
-            Err(AiError::StreamInterrupted { partial, .. }) => {
-                return Ok(GenerationOutcome::Interrupted { partial });
-            }
-            Err(e) if e.fallback_eligible() => {
-                // AI 不可用（未配 key、断网、认证失败、配额不足、请求阶段的
-                // 超时与服务端错误）→ 自动回落本地速查库，标注本地模式（S7）
-                return Ok(GenerationOutcome::Local(LocalGeneration {
-                    query: request.to_string(),
-                    entries: cheat_search(request).into_iter().map(|m| m.entry).collect(),
-                }));
-            }
-            Err(e) => return Err(e),
-        };
-        match parse_generated_command(&text) {
-            Ok(generated) => return Ok(GenerationOutcome::Ai(generated)),
-            Err(first_error) => {
-                // 解析失败重试一次：附原输出与纠错要求（design）
-                messages.push(ChatMessage::assistant(text));
-                messages.push(ChatMessage::user(format!(
-                    "{}\n解析错误：{first_error}",
-                    parse_retry_prompt()
-                )));
-            }
-        }
-        let text = match self.chat_with_retry(&messages).await {
-            Ok(t) => t,
-            Err(AiError::StreamInterrupted { partial, .. }) => {
-                return Ok(GenerationOutcome::Interrupted { partial });
-            }
-            Err(e) => return Err(e),
-        };
-        parse_generated_command(&text)
-            .map(GenerationOutcome::Ai)
-            .map_err(|e| AiError::Parse(format!("结构化解析失败（已重试一次）：{e}")))
+        self.structured_chat(
+            &mut messages,
+            parse_generated_command,
+            parse_retry_prompt(),
+            // AI 不可用（未配 key、断网、认证失败、配额不足、请求阶段的
+            // 超时与服务端错误）→ 自动回落本地速查库，标注本地模式（S7）
+            |e| {
+                e.fallback_eligible().then(|| {
+                    GenerationOutcome::Local(LocalGeneration {
+                        query: request.to_string(),
+                        entries: cheat_search(request).into_iter().map(|m| m.entry).collect(),
+                    })
+                })
+            },
+            |partial| GenerationOutcome::Interrupted { partial },
+            GenerationOutcome::Ai,
+        )
+        .await
     }
 
     /// 错误诊断：命令 + 退出码 + 报错全文 → 原因分析 + 修复命令（S5）。
@@ -276,34 +309,16 @@ impl AiGateway {
             ChatMessage::system(diagnose_system_prompt()),
             ChatMessage::user(diagnose_user_prompt(input)),
         ];
-        let text = match self.chat_with_retry(&messages).await {
-            Ok(t) => t,
-            Err(AiError::StreamInterrupted { partial, .. }) => {
-                return Ok(DiagnosisOutcome::Interrupted { partial });
-            }
-            Err(e) => return Err(e),
-        };
-        match parse_ai_diagnosis(&text) {
-            Ok(diagnosis) => return Ok(DiagnosisOutcome::Ai(diagnosis)),
-            Err(first_error) => {
-                // 解析失败重试一次：附原输出与纠错要求（design）
-                messages.push(ChatMessage::assistant(text));
-                messages.push(ChatMessage::user(format!(
-                    "{}\n解析错误：{first_error}",
-                    diagnose_retry_prompt()
-                )));
-            }
-        }
-        let text = match self.chat_with_retry(&messages).await {
-            Ok(t) => t,
-            Err(AiError::StreamInterrupted { partial, .. }) => {
-                return Ok(DiagnosisOutcome::Interrupted { partial });
-            }
-            Err(e) => return Err(e),
-        };
-        parse_ai_diagnosis(&text)
-            .map(DiagnosisOutcome::Ai)
-            .map_err(|e| AiError::Parse(format!("结构化解析失败（已重试一次）：{e}")))
+        self.structured_chat(
+            &mut messages,
+            parse_ai_diagnosis,
+            diagnose_retry_prompt(),
+            // 诊断无回落：请求阶段失败原样返回，路由层（2.4）决定降级路径
+            |_| None,
+            |partial| DiagnosisOutcome::Interrupted { partial },
+            DiagnosisOutcome::Ai,
+        )
+        .await
     }
 }
 
