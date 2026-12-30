@@ -8,7 +8,10 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{make_controller, make_controller_with_suggest, wait_for};
+use common::{
+    make_controller, make_controller_with_suggest, wait_cards, wait_diagnosis, wait_for,
+    wait_pending, wait_phase, wait_suggestions,
+};
 use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::history::CommandSource;
 use win_ps_ui::{CardStatus, OutputPhase};
@@ -23,13 +26,7 @@ async fn s1_ai_generation_shows_command_card() {
     let (controller, _mock) = make_controller(vec![Ok(vec![GOOD_JSON.to_string()])]);
 
     controller.submit_ai_request("查一下 80 端口被谁占用");
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| !t.cards.is_empty())
-            .unwrap_or(false)
-    })
-    .await;
+    wait_cards(&controller).await;
 
     let tab = controller.active_tab().unwrap();
     assert!(!tab.generating, "卡片出现后生成指示应收起");
@@ -58,13 +55,7 @@ async fn s1_local_fallback_card_is_labeled_local_mode() {
     })]);
 
     controller.submit_ai_request("查一下端口占用");
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| !t.cards.is_empty())
-            .unwrap_or(false)
-    })
-    .await;
+    wait_cards(&controller).await;
 
     let card = &controller.active_tab().unwrap().cards[0];
     assert!(card.local_mode, "回落卡片必须标注本地模式");
@@ -81,13 +72,7 @@ async fn s2_execution_streams_output_and_finishes() {
     let (controller, _mock) = make_controller(vec![]);
 
     controller.execute_command("Write-Output '界面输出hello'", CommandSource::User, true, None);
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase),
-            Some(OutputPhase::Succeeded)
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
 
     let tab = controller.active_tab().unwrap();
     assert!(
@@ -115,13 +100,7 @@ async fn s2_execution_failure_shows_exit_status() {
         true,
         None,
     );
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase),
-            Some(OutputPhase::Failed(Some(5)))
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Failed(Some(5)))).await;
     assert_eq!(
         controller.active_tab().unwrap().output_phase.label(),
         "命令失败（退出码 5）"
@@ -151,11 +130,7 @@ async fn s3_suggestions_pop_up_and_complete() {
     controller.set_mode(InputMode::Command);
     controller.input_changed("Get-Proc");
     // 防抖（150ms）后弹出候选
-    wait_for(Duration::from_secs(10), || {
-        !controller.active_suggestions().is_empty()
-    })
-    .await;
-    let suggestions = controller.active_suggestions();
+    let suggestions = wait_suggestions(&controller).await;
     assert_eq!(suggestions[0].text, "Get-Process");
     assert!(!suggestions[0].description.is_empty(), "候选必须带中文说明");
     assert!(!suggestions[0].detail.is_empty(), "候选带参数提示");
@@ -193,10 +168,7 @@ async fn s3_suggestions_debounce_collapses_rapid_input() {
     // 连续两次输入（间隔远小于防抖窗口）：第一次查询应被作废
     controller.input_changed("Get-Proc");
     controller.input_changed("Get-Pro");
-    wait_for(Duration::from_secs(10), || {
-        !controller.active_suggestions().is_empty()
-    })
-    .await;
+    wait_suggestions(&controller).await;
     assert_eq!(
         mock_source.last_prefix(),
         "Get-Pro",
@@ -243,20 +215,7 @@ async fn s4_failure_shows_diagnosis_with_fix_commands() {
 
     // exit 不在安全白名单（fail-safe 需确认），已确认执行以触发失败路径
     controller.execute_command("exit 7", CommandSource::User, true, None);
-    wait_for(Duration::from_secs(30), || {
-        controller
-            .active_tab()
-            .map(|t| t.diagnosis.is_some())
-            .unwrap_or(false)
-    })
-    .await;
-
-    let diagnosis = controller
-        .active_tab()
-        .unwrap()
-        .diagnosis
-        .clone()
-        .expect("失败后应出现诊断");
+    let diagnosis = wait_diagnosis(&controller).await;
     assert!(!diagnosis.cause.is_empty(), "AI 诊断应有中文原因：{diagnosis:?}");
     assert!(!diagnosis.unavailable);
     assert_eq!(diagnosis.fixes.len(), 1);
@@ -264,13 +223,7 @@ async fn s4_failure_shows_diagnosis_with_fix_commands() {
 
     // 修复命令点击执行：不自动执行，点击后同走闸门（普通命令直接执行）
     controller.execute_fix(0);
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase.clone()),
-            Some(OutputPhase::Succeeded)
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
     assert!(
         controller
             .active_tab()
@@ -293,20 +246,7 @@ async fn s4_local_diagnosis_hits_without_ai() {
         true,
         None,
     );
-    wait_for(Duration::from_secs(30), || {
-        controller
-            .active_tab()
-            .map(|t| t.diagnosis.is_some())
-            .unwrap_or(false)
-    })
-    .await;
-
-    let diagnosis = controller
-        .active_tab()
-        .unwrap()
-        .diagnosis
-        .clone()
-        .expect("本地规则应命中");
+    let diagnosis = wait_diagnosis(&controller).await;
     assert!(
         diagnosis.cause.contains("权限"),
         "本地权限规则命中：{diagnosis:?}"
@@ -326,20 +266,7 @@ async fn s11_unavailable_diagnosis_shows_hint() {
 
     // exit 不在安全白名单（fail-safe 需确认），已确认执行以触发失败路径
     controller.execute_command("exit 7", CommandSource::User, true, None);
-    wait_for(Duration::from_secs(30), || {
-        controller
-            .active_tab()
-            .map(|t| t.diagnosis.is_some())
-            .unwrap_or(false)
-    })
-    .await;
-
-    let diagnosis = controller
-        .active_tab()
-        .unwrap()
-        .diagnosis
-        .clone()
-        .expect("不可用也应显示提示（不空卡片）");
+    let diagnosis = wait_diagnosis(&controller).await;
     assert!(
         diagnosis.unavailable,
         "AI 不可用应标记 unavailable：{diagnosis:?}"
@@ -499,13 +426,7 @@ async fn s10_enter_behavior_depends_on_mode() {
     assert_eq!(controller.mode(), win_ps_ui::InputMode::Ai);
     controller.set_input_text("查一下 80 端口被谁占用");
     controller.submit_input();
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| !t.cards.is_empty())
-            .unwrap_or(false)
-    })
-    .await;
+    wait_cards(&controller).await;
     assert_eq!(
         controller.active_tab().unwrap().cards[0].command,
         "netstat -ano | findstr :80",
@@ -517,13 +438,7 @@ async fn s10_enter_behavior_depends_on_mode() {
     controller.set_mode(win_ps_ui::InputMode::Command);
     controller.set_input_text("Write-Output '命令模式直接执行'");
     controller.submit_input();
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase.clone()),
-            Some(OutputPhase::Succeeded)
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
     let tab = controller.active_tab().unwrap();
     assert!(
         tab.output_lines.iter().any(|line| line.contains("命令模式直接执行")),
@@ -542,13 +457,7 @@ async fn s9_command_mode_gates_by_risk_level() {
     // 普通命令（安全分级）：直接执行并显示输出
     controller.set_input_text("Write-Output '安全命令直行'");
     controller.submit_input();
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase.clone()),
-            Some(OutputPhase::Succeeded)
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
     assert!(
         controller
             .active_tab()
@@ -562,24 +471,12 @@ async fn s9_command_mode_gates_by_risk_level() {
     // 未收录命令（fail-safe 需确认）：二次确认；取消不执行、不写历史
     controller.set_input_text("totally-unrecognized-cmd-xyz");
     controller.submit_input();
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| t.pending_execution.is_some())
-            .unwrap_or(false)
-    })
-    .await;
+    let pending = wait_pending(&controller).await;
     assert_eq!(
         controller.active_tab().unwrap().output_phase,
         OutputPhase::Succeeded,
         "需确认命令未经确认时不应改变输出区（仍在上一条状态）"
     );
-    let pending = controller
-        .active_tab()
-        .unwrap()
-        .pending_execution
-        .clone()
-        .expect("需确认命令应进入待确认");
     assert_eq!(pending.level, win_ps_core::classify::RiskLevel::NeedsConfirmation);
     assert!(
         pending.consequence.contains("请确认后执行"),
@@ -600,19 +497,7 @@ async fn s9_command_mode_gates_by_risk_level() {
     // 危险命令：二次确认（危险模板）；确认后执行并写入历史
     controller.set_input_text("Remove-Item C:\\__wsp_no_such_dir__ -Recurse -Force");
     controller.submit_input();
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| t.pending_execution.is_some())
-            .unwrap_or(false)
-    })
-    .await;
-    let pending = controller
-        .active_tab()
-        .unwrap()
-        .pending_execution
-        .clone()
-        .expect("危险命令应进入待确认");
+    let pending = wait_pending(&controller).await;
     assert_eq!(pending.level, win_ps_core::classify::RiskLevel::Dangerous);
     assert!(
         pending.consequence.contains("务必确认"),
@@ -645,24 +530,12 @@ async fn s2_card_execute_streams_output_and_updates_card() {
 
     // 先生成一张卡片（AI 需求模式）
     controller.submit_ai_request("查一下 80 端口被谁占用");
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| !t.cards.is_empty())
-            .unwrap_or(false)
-    })
-    .await;
+    wait_cards(&controller).await;
     let card_id = controller.active_tab().unwrap().cards[0].id;
 
     // 点击执行
     controller.execute_card(card_id);
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase.clone()),
-            Some(OutputPhase::Succeeded)
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
     let tab = controller.active_tab().unwrap();
     assert_eq!(
         tab.output_phase.label(),
@@ -684,13 +557,7 @@ async fn s2_output_table_rendering_after_finish() {
         true,
         None,
     );
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase.clone()),
-            Some(OutputPhase::Succeeded)
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Succeeded)).await;
 
     let tab = controller.active_tab().unwrap();
     assert_eq!(tab.output_rows.len(), 2, "表格块 + 附言文本行：{:?}", tab.output_rows);
@@ -728,13 +595,7 @@ async fn s8_stop_aborts_running_command() {
     assert!(controller.active_tab().unwrap().executing);
 
     controller.stop_execution();
-    wait_for(Duration::from_secs(15), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase),
-            Some(OutputPhase::Aborted)
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Aborted)).await;
     let tab = controller.active_tab().unwrap();
     assert_eq!(tab.output_phase.label(), "已中止");
     assert!(
@@ -759,15 +620,8 @@ async fn bridge_confirmation_gates_execution() {
 
     // 未收录命令按 fail-safe 分级为「需确认」：未确认不执行
     controller.execute_command("totally-unrecognized-cmd-xyz", CommandSource::User, false, None);
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| t.pending_execution.is_some())
-            .unwrap_or(false)
-    })
-    .await;
+    let pending = wait_pending(&controller).await;
     let tab = controller.active_tab().unwrap();
-    let pending = tab.pending_execution.clone().unwrap();
     assert!(
         pending.consequence.contains("请确认后执行"),
         "后果文案应来自闸门分级模板：{}",
@@ -792,21 +646,9 @@ async fn bridge_confirmation_gates_execution() {
     // 确认后执行：用显式退出码的命令验证执行确实发生（unknown 命令报错后
     // 探测段成功收尾，退出码不可靠；exit N 稳定为 N）
     controller.execute_command("exit 7", CommandSource::User, false, None);
-    wait_for(Duration::from_secs(10), || {
-        controller
-            .active_tab()
-            .map(|t| t.pending_execution.is_some())
-            .unwrap_or(false)
-    })
-    .await;
+    wait_pending(&controller).await;
     controller.confirm_execute();
-    wait_for(Duration::from_secs(30), || {
-        matches!(
-            controller.active_tab().map(|t| t.output_phase.clone()),
-            Some(OutputPhase::Failed(Some(7)))
-        )
-    })
-    .await;
+    wait_phase(&controller, |p| matches!(p, OutputPhase::Failed(Some(7)))).await;
     assert!(
         controller
             .active_tab()

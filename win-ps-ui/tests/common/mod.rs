@@ -12,7 +12,9 @@ use win_ps_core::ai::gateway::AiGateway;
 use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, Provider};
 use win_ps_core::shell::ShellExecutable;
 use win_ps_ui::suggest::{SuggestSource, SuggestionItem};
-use win_ps_ui::{Controller, ControllerConfig};
+use win_ps_ui::{
+    Card, Controller, ControllerConfig, DiagnosisView, OutputPhase, PendingExec, TabState,
+};
 
 /// 脚本化 mock provider：按脚本逐次返回（增量序列或错误），并记录每次收到的
 /// 消息；成功响应把增量逐段交给 `on_delta`（与真实 provider 流式行为一致）。
@@ -140,6 +142,23 @@ pub fn make_controller(
 pub fn make_controller_with_history(
     script: Vec<Result<Vec<String>, AiError>>,
 ) -> (Arc<Controller>, Arc<MockProvider>, Arc<win_ps_core::history::HistoryStore>) {
+    make_controller_full(script, MockSuggestSource::new(vec![]))
+}
+
+/// 装配测试控制器并注入指定提示源。
+pub fn make_controller_with_suggest(
+    script: Vec<Result<Vec<String>, AiError>>,
+    suggest_source: Arc<MockSuggestSource>,
+) -> (Arc<Controller>, Arc<MockProvider>) {
+    let (controller, mock, _history) = make_controller_full(script, suggest_source);
+    (controller, mock)
+}
+
+/// 统一装配：真执行内核（临时历史库）+ mock AI 网关 + 指定提示源；已建一个标签。
+fn make_controller_full(
+    script: Vec<Result<Vec<String>, AiError>>,
+    suggest_source: Arc<MockSuggestSource>,
+) -> (Arc<Controller>, Arc<MockProvider>, Arc<win_ps_core::history::HistoryStore>) {
     let dir = temp_dir("controller");
     let history = Arc::new(
         win_ps_core::HistoryStore::open(&dir.join("history.db")).expect("history store"),
@@ -153,31 +172,10 @@ pub fn make_controller_with_history(
         engine,
         gateway: Arc::new(gateway),
         runtime: tokio::runtime::Handle::current(),
-        suggest_source: MockSuggestSource::new(vec![]),
-    }));
-    controller.new_tab();
-    (controller, mock, history)
-}
-
-/// 装配测试控制器并注入指定提示源。
-pub fn make_controller_with_suggest(
-    script: Vec<Result<Vec<String>, AiError>>,
-    suggest_source: Arc<MockSuggestSource>,
-) -> (Arc<Controller>, Arc<MockProvider>) {
-    let dir = temp_dir("controller");
-    let history = Arc::new(
-        win_ps_core::HistoryStore::open(&dir.join("history.db")).expect("history store"),
-    );
-    let engine = Arc::new(win_ps_core::CoreEngine::new(cached_shell(), history));
-    let (gateway, mock) = mock_gateway(script);
-    let controller = Arc::new(Controller::new(ControllerConfig {
-        engine,
-        gateway: Arc::new(gateway),
-        runtime: tokio::runtime::Handle::current(),
         suggest_source,
     }));
     controller.new_tab();
-    (controller, mock)
+    (controller, mock, history)
 }
 
 /// 轮询等待谓词成立（超时 panic）。
@@ -193,4 +191,65 @@ pub async fn wait_for(timeout: Duration, mut pred: impl FnMut() -> bool) {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+/// 轮询等待活动标签的输出阶段满足谓词（超时 panic）；返回满足时的标签快照。
+pub async fn wait_phase(
+    controller: &Controller,
+    want: impl Fn(&OutputPhase) -> bool,
+) -> TabState {
+    let mut last = controller.active_tab();
+    wait_for(Duration::from_secs(30), || {
+        last = controller.active_tab();
+        last.as_ref().map(|t| want(&t.output_phase)).unwrap_or(false)
+    })
+    .await;
+    last.expect("活动标签存在")
+}
+
+/// 轮询等待活动标签出现命令卡片（AI 生成完成）；返回当前卡片列表。
+pub async fn wait_cards(controller: &Controller) -> Vec<Card> {
+    let mut cards = Vec::new();
+    wait_for(Duration::from_secs(10), || {
+        cards = controller
+            .active_tab()
+            .map(|t| t.cards)
+            .unwrap_or_default();
+        !cards.is_empty()
+    })
+    .await;
+    cards
+}
+
+/// 轮询等待活动标签出现失败诊断（S4/S11）。
+pub async fn wait_diagnosis(controller: &Controller) -> DiagnosisView {
+    let mut diagnosis = None;
+    wait_for(Duration::from_secs(30), || {
+        diagnosis = controller.active_tab().and_then(|t| t.diagnosis);
+        diagnosis.is_some()
+    })
+    .await;
+    diagnosis.expect("失败后应出现诊断")
+}
+
+/// 轮询等待活动标签出现待确认执行（二次确认弹窗数据，S9）。
+pub async fn wait_pending(controller: &Controller) -> PendingExec {
+    let mut pending = None;
+    wait_for(Duration::from_secs(10), || {
+        pending = controller.active_tab().and_then(|t| t.pending_execution);
+        pending.is_some()
+    })
+    .await;
+    pending.expect("应进入待确认")
+}
+
+/// 轮询等待活动标签的智能提示候选弹出（S3）。
+pub async fn wait_suggestions(controller: &Controller) -> Vec<SuggestionItem> {
+    let mut items = Vec::new();
+    wait_for(Duration::from_secs(10), || {
+        items = controller.active_suggestions();
+        !items.is_empty()
+    })
+    .await;
+    items
 }
