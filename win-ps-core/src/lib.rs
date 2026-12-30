@@ -6,9 +6,11 @@
 //! 命令历史持久化（SQLite）。会话状态只归内核，AI 层与 UI 只读查询。
 
 pub mod error;
+pub mod executor;
 pub mod session;
 pub mod shell;
 
 pub use error::{CoreError, Result};
+pub use executor::{spawn_execution, ExecutionHandle, ExecutionMeta, ExecutionResult, ExecEvent, SpawnSpec, StreamKind};
 pub use session::{Session, SessionState};
 pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};
