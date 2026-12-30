@@ -127,10 +127,80 @@ async fn s2_execution_failure_shows_exit_status() {
     );
 }
 
-/// S8 机制桥接：停止执行中的命令 → 输出阶段转「已中止」。
-/// （完整场景测试在 2.2 输出区停止入口处）
+/// S2 THEN（卡片路径）：在命令卡片上点击「执行」→ 输出区随执行实时出现
+/// 输出内容，完成后显示退出状态，卡片状态同步流转。
 #[tokio::test]
-async fn bridge_stop_aborts_running_execution() {
+async fn s2_card_execute_streams_output_and_updates_card() {
+    let (controller, _mock) = make_controller(vec![Ok(vec![GOOD_JSON.to_string()])]);
+
+    // 先生成一张卡片（AI 需求模式）
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| !t.cards.is_empty())
+            .unwrap_or(false)
+    })
+    .await;
+    let card_id = controller.active_tab().unwrap().cards[0].id;
+
+    // 点击执行
+    controller.execute_card(card_id);
+    wait_for(Duration::from_secs(30), || {
+        matches!(
+            controller.active_tab().map(|t| t.output_phase.clone()),
+            Some(OutputPhase::Succeeded)
+        )
+    })
+    .await;
+    let tab = controller.active_tab().unwrap();
+    assert_eq!(
+        tab.output_phase.label(),
+        "命令完成",
+        "完成后显示退出状态"
+    );
+    assert_eq!(tab.cards[0].status, CardStatus::Succeeded);
+}
+
+/// S2 补充（表格化）：完成后结构化输出（Format-Table 文本）转为表格渲染行，
+/// 解析失败的部分退回等宽文本。
+#[tokio::test]
+async fn s2_output_table_rendering_after_finish() {
+    let (controller, _mock) = make_controller(vec![]);
+
+    controller.execute_command(
+        "Write-Output 'Name      Id'; Write-Output '--------  --'; Write-Output 'notepad   123'; Write-Output '附言文本'",
+        CommandSource::User,
+        true,
+        None,
+    );
+    wait_for(Duration::from_secs(30), || {
+        matches!(
+            controller.active_tab().map(|t| t.output_phase.clone()),
+            Some(OutputPhase::Succeeded)
+        )
+    })
+    .await;
+
+    let tab = controller.active_tab().unwrap();
+    assert_eq!(tab.output_rows.len(), 2, "表格块 + 附言文本行：{:?}", tab.output_rows);
+    match &tab.output_rows[0] {
+        win_ps_ui::OutputRow::Table(table) => {
+            assert_eq!(table.headers, vec!["Name", "Id"]);
+            assert_eq!(table.rows, vec![vec!["notepad", "123"]]);
+        }
+        other => panic!("首块应为表格：{other:?}"),
+    }
+    match &tab.output_rows[1] {
+        win_ps_ui::OutputRow::Text(text) => assert_eq!(text, "附言文本"),
+        other => panic!("末行应为文本：{other:?}"),
+    }
+}
+
+/// S8 THEN：执行中在输出区点击「停止」→ 输出停止更新并显示「已中止」标注，
+/// 历史以已中止状态记录。
+#[tokio::test]
+async fn s8_stop_aborts_running_command() {
     let (controller, _mock) = make_controller(vec![]);
 
     controller.execute_command(

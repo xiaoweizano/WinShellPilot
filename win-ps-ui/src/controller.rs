@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use crate::table::{parse_rows, OutputRow};
 use win_ps_core::ai::gateway::{AiGateway, GenerationOutcome};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
 use win_ps_core::gate::{CoreEngine, ExecutionRequest};
@@ -156,6 +157,8 @@ pub struct TabState {
     pub cards: Vec<Card>,
     pub output_command: String,
     pub output_lines: Vec<String>,
+    /// 完成后的渲染行（表格化解析结果；流式期间与 lines 一致为文本）。
+    pub output_rows: Vec<OutputRow>,
     pub output_phase: OutputPhase,
     pub history: Vec<HistoryItem>,
     /// AI 生成中（流式进度指示）。
@@ -281,6 +284,7 @@ impl Controller {
                 cards: Vec::new(),
                 output_command: String::new(),
                 output_lines: Vec::new(),
+                output_rows: Vec::new(),
                 output_phase: OutputPhase::Idle,
                 history: Vec::new(),
                 generating: false,
@@ -545,6 +549,7 @@ fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_index: usize, command: &str, c
         tab.pending_execution = None;
         tab.output_command = command.to_string();
         tab.output_lines.clear();
+        tab.output_rows.clear();
         tab.output_phase = OutputPhase::Streaming;
         tab.executing = true;
         if let Some(card_id) = card_id {
@@ -600,6 +605,8 @@ fn finish_streaming(
                 };
             }
         }
+        // 完成后表格化渲染（结构化输出转表格，解析失败退回等宽文本）
+        tab.output_rows = parse_rows(&tab.output_lines);
         // 完成后刷新历史侧栏与工作目录展示（会话状态只读查询）
         refresh_history_locked(engine, tab);
         refresh_cwd_locked(engine, tab);

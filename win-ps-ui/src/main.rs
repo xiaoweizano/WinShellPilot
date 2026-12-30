@@ -95,6 +95,24 @@ fn main() {
             controller.execute_card(card_id as u64);
         });
     }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_stop_execution(move || {
+            controller.stop_execution();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_confirm_execute(move || {
+            controller.confirm_execute();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_cancel_execute(move || {
+            controller.cancel_execute();
+        });
+    }
 
     refresh(&app, &controller);
     app.run().expect("Slint 事件循环异常退出");
@@ -104,6 +122,7 @@ fn main() {
 /// 控制器状态 → 窗口属性（UI 线程）。
 fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
     use slint::{ModelRc, SharedString, VecModel};
+    use win_ps_ui::OutputRow;
     let Some(tab) = controller.active_tab() else {
         return;
     };
@@ -142,6 +161,58 @@ fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
             .collect::<Vec<_>>(),
     )));
     app.set_output_phase(tab.output_phase.label().into());
+    app.set_executing(tab.executing);
+    app.set_output_rows(ModelRc::new(VecModel::from(
+        tab.output_rows
+            .iter()
+            .map(|row| match row {
+                OutputRow::Text(text) => OutputRowData {
+                    kind: "text".into(),
+                    text: text.clone().into(),
+                    headers: ModelRc::default(),
+                    rows: ModelRc::default(),
+                },
+                OutputRow::Table(table) => OutputRowData {
+                    kind: "table".into(),
+                    text: "".into(),
+                    headers: ModelRc::new(VecModel::from(
+                        table
+                            .headers
+                            .iter()
+                            .map(|h| SharedString::from(h.clone()))
+                            .collect::<Vec<_>>(),
+                    )),
+                    rows: ModelRc::new(VecModel::from(
+                        table
+                            .rows
+                            .iter()
+                            .map(|cells| TableRowData {
+                                cells: ModelRc::new(VecModel::from(
+                                    cells
+                                        .iter()
+                                        .map(|c| SharedString::from(c.clone()))
+                                        .collect::<Vec<_>>(),
+                                )),
+                            })
+                            .collect::<Vec<_>>(),
+                    )),
+                },
+            })
+            .collect::<Vec<_>>(),
+    )));
+    // 二次确认弹窗数据（consequence 为闸门分级固定中文模板）
+    match &tab.pending_execution {
+        Some(pending) => {
+            app.set_confirm_visible(true);
+            app.set_confirm_consequence(pending.consequence.clone().into());
+            app.set_confirm_risk_label(risk_label_cn(pending.level).into());
+        }
+        None => {
+            app.set_confirm_visible(false);
+            app.set_confirm_consequence("".into());
+            app.set_confirm_risk_label("".into());
+        }
+    }
     app.set_history_entries(ModelRc::new(VecModel::from(
         tab.history
             .iter()
@@ -159,4 +230,13 @@ fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
         win_ps_ui::InputMode::Command => "Enter 经安全闸门执行",
     };
     app.set_mode_hint(mode_hint.into());
+}
+
+/// 闸门风险分级 → 中文标签（确认弹窗展示用）。
+fn risk_label_cn(level: &str) -> &'static str {
+    match level {
+        "dangerous" => "危险",
+        "needs-confirmation" => "需确认",
+        _ => "安全",
+    }
 }

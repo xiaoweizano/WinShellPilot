@@ -4,8 +4,10 @@
 //! UI 事件；Slint 绑定层（main.rs）把控制器状态映射到窗口属性。
 
 pub mod controller;
+pub mod table;
 
 pub use controller::{
     Card, CardSegment, CardStatus, Controller, ControllerConfig, HistoryItem, InputMode,
     OutputPhase, PendingExec, TabState,
 };
+pub use table::{OutputRow, TableData};

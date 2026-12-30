@@ -21,6 +21,17 @@ export struct HistoryData {
     detail: string,
 }
 
+export struct TableRowData {
+    cells: [string],
+}
+
+export struct OutputRowData {
+    kind: string,
+    text: string,
+    headers: [string],
+    rows: [TableRowData],
+}
+
 // ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
 
 export component AppWindow inherits Window {
@@ -31,15 +42,23 @@ export component AppWindow inherits Window {
 
     in property <[CardData]> cards;
     in property <[string]> output-lines;
+    in property <[OutputRowData]> output-rows;
     in property <string> output-phase;
+    in property <bool> executing;
     in property <[HistoryData]> history-entries;
     in property <bool> command-mode;
     in-out property <string> input-text;
     in property <string> mode-hint;
+    in property <bool> confirm-visible;
+    in property <string> confirm-consequence;
+    in property <string> confirm-risk-label;
 
     callback submit-input();
     callback toggle-mode();
     callback execute-card(int);
+    callback stop-execution();
+    callback confirm-execute();
+    callback cancel-execute();
 
     in property <string> generating-hint;
 
@@ -161,14 +180,59 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         padding: 8px;
                         spacing: 4px;
-                        Text {
-                            text: root.output-phase;
-                            font-size: 11px;
-                            color: #bbb;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: root.output-phase;
+                                font-size: 11px;
+                                color: #bbb;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { }
+                            // 停止入口（S8）：执行中可见
+                            Button {
+                                visible: root.executing;
+                                text: "停止";
+                                clicked => { root.stop-execution(); }
+                            }
                         }
                         ScrollView {
                             VerticalLayout {
                                 alignment: start;
+                                // 完成后：表格化渲染行（文本行 + 表格块）
+                                for r in output-rows: VerticalLayout {
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        visible: r.kind == "table";
+                                        spacing: 16px;
+                                        for h in r.headers: Text {
+                                            text: h;
+                                            font-family: "Consolas";
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            color: #eee;
+                                        }
+                                    }
+                                    for row in r.rows: HorizontalLayout {
+                                        visible: r.kind == "table";
+                                        spacing: 16px;
+                                        for cell in row.cells: Text {
+                                            text: cell;
+                                            font-family: "Consolas";
+                                            font-size: 12px;
+                                            color: #ccc;
+                                        }
+                                    }
+                                    Text {
+                                        visible: r.kind != "table";
+                                        text: r.text;
+                                        font-family: "Consolas";
+                                        font-size: 12px;
+                                        color: #d4d4d4;
+                                        wrap: no-wrap;
+                                    }
+                                }
+                                // 流式期间：原始输出行
                                 for line in output-lines: Text {
                                     text: line;
                                     font-family: "Consolas";
@@ -239,6 +303,44 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // 二次确认弹窗（需确认及以上分级命令；后果文案来自闸门分级固定模板）
+    Rectangle {
+        visible: root.confirm-visible;
+        background: #00000066;
+        Rectangle {
+            width: 420px;
+            height: 190px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "确认执行";
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #b91c1c;
+                }
+                Text {
+                    text: root.confirm-consequence;
+                    font-size: 12px;
+                    color: #333;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.confirm-risk-label;
+                    font-size: 11px;
+                    color: #b91c1c;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "仍要执行"; clicked => { root.confirm-execute(); } }
+                    Button { text: "取消"; clicked => { root.cancel-execute(); } }
                 }
             }
         }
