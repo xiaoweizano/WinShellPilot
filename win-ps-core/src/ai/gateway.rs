@@ -172,6 +172,26 @@ impl AiGateway {
         self.provider.is_some()
     }
 
+    /// 连通测试（设置页/引导「测试连接」，ui-setup S2）：发一条最小对话请求
+    /// 验证当前配置（provider、key、模型名、代理）可用。
+    ///
+    /// 不重试（尽快给出结果）；成功返回 `Ok(())`，失败原样返回 `AiError`
+    /// （由界面按错误类别映射指引）。请求本身不进对话上下文、不解析结构化输出。
+    pub async fn test_connection(&self) -> std::result::Result<(), AiError> {
+        let provider = self.provider.as_ref().ok_or_else(Self::not_configured)?;
+        let messages = [ChatMessage::user("ping")];
+        let options = ChatOptions {
+            model: self.model.clone(),
+            max_tokens: Some(1),
+            ..Default::default()
+        };
+        let mut sink = |_: &str| {};
+        provider
+            .chat_stream(&messages, &options, &mut sink)
+            .await
+            .map(|_| ())
+    }
+
     fn not_configured() -> AiError {
         AiError::RequestFailed {
             kind: RequestFailureKind::NotConfigured,

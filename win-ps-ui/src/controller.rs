@@ -12,12 +12,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::setup::{
-    default_provider_id, is_known_provider, AiConfigForm, KeyStatus, OnboardingState,
-    OnboardingStep, SettingsView,
+    connection_failure, default_provider_id, is_known_provider, AiConfigForm, ConnectionFailureKind,
+    ConnectionTest, KeyStatus, OnboardingState, OnboardingStep, SettingsView,
 };
 use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
-use win_ps_core::ai::gateway::{AiGateway, DiagnosisInput, GenerationOutcome};
+use win_ps_core::ai::gateway::{provider_preset, AiGateway, DiagnosisInput, GatewayConfig, GenerationOutcome};
+use win_ps_core::ai::AiError;
 use win_ps_core::classify::RiskLevel;
 use win_ps_core::diagnose::{route_diagnosis, RoutedDiagnosis};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
@@ -311,6 +312,10 @@ struct Inner {
     onboarding_step: OnboardingStep,
     /// 设置页可见（主界面配置入口打开，S3）。
     settings_visible: bool,
+    /// 连通测试结果（设置页/引导配置页「测试连接」，S2）。
+    connection_test: ConnectionTest,
+    /// 连通测试请求代号（表单变化/重新测试时作废旧结果）。
+    connection_seq: u64,
     /// AI 配置表单（引导配置步骤与设置页共用）。
     form: AiConfigForm,
     /// 已保存 key 的脱敏状态（当前表单 provider）。
@@ -383,6 +388,20 @@ fn key_status_of(keystore: &ApiKeyStore, provider: &str) -> KeyStatus {
         }
         _ => KeyStatus::NotConfigured,
     }
+}
+
+/// 连通测试装配/调用失败（装配失败按「配置无效」呈现）。
+enum FormTestError {
+    /// 按表单值装配网关失败（如代理地址非法）。
+    Build(String),
+    /// 核心最小对话请求失败。
+    Ai(AiError),
+}
+
+/// 作废旧连通测试结果（表单改变、重新打开设置页或重新测试时）。
+fn reset_connection_test(g: &mut Inner) {
+    g.connection_seq += 1;
+    g.connection_test = ConnectionTest::Idle;
 }
 
 /// 保存表单（S2）：非 key 设置写设置文件（明文 JSON），key 输入非空时经
@@ -459,6 +478,8 @@ impl Controller {
                 onboarding_visible: !settings.onboarded,
                 onboarding_step: OnboardingStep::Welcome,
                 settings_visible: false,
+                connection_test: ConnectionTest::Idle,
+                connection_seq: 0,
                 form,
                 key_status,
                 ai_fallback: false,
@@ -577,6 +598,7 @@ impl Controller {
             g.form = form;
             g.key_status = key_status;
             g.settings_feedback.clear();
+            reset_connection_test(g);
         });
     }
 
@@ -595,6 +617,7 @@ impl Controller {
             form: g.form.clone(),
             key_status: g.key_status,
             feedback: g.settings_feedback.clone(),
+            connection: g.connection_test.clone(),
         }
     }
 
@@ -627,22 +650,107 @@ impl Controller {
         apply(&self.inner, |g| {
             g.form.provider = provider_id.to_string();
             g.key_status = key_status;
+            reset_connection_test(g);
         });
     }
 
     /// key 输入框内容变化（掩码输入；保存后立即清空，界面不保留副本）。
     pub fn settings_key_changed(&self, text: &str) {
-        apply(&self.inner, |g| g.form.key_input = text.to_string());
+        apply(&self.inner, |g| {
+            g.form.key_input = text.to_string();
+            reset_connection_test(g);
+        });
     }
 
     /// 模型名变化（空 = 用 provider 预设默认模型）。
     pub fn settings_model_changed(&self, text: &str) {
-        apply(&self.inner, |g| g.form.model = text.to_string());
+        apply(&self.inner, |g| {
+            g.form.model = text.to_string();
+            reset_connection_test(g);
+        });
     }
 
     /// 代理地址变化（空 = 直连）。
     pub fn settings_proxy_changed(&self, text: &str) {
-        apply(&self.inner, |g| g.form.proxy = text.to_string());
+        apply(&self.inner, |g| {
+            g.form.proxy = text.to_string();
+            reset_connection_test(g);
+        });
+    }
+
+    /// 设置页/引导配置页「测试连接」（S2）：按表单当前值（不写入设置与 key 存储）
+    /// 装配网关，调核心最小对话请求；通过显示「✓ 测试通过」，失败按错误类别
+    /// 显示指引（key 无效 / 网络不通 / 代理不通）并附实际请求地址便于自查。
+    /// 测试结果不阻塞保存。
+    pub fn settings_test_connection(&self) {
+        let form = self.ai_form();
+        let config = self.form_gateway_config(&form);
+        let has_proxy = config.proxy.is_some();
+        let seq = {
+            let mut g = self.inner.lock().expect("controller lock");
+            g.connection_seq += 1;
+            g.connection_test = ConnectionTest::Testing;
+            g.connection_seq
+        };
+        let inner = Arc::clone(&self.inner);
+        let builder = Arc::clone(&self.gateway_builder);
+        self.runtime.spawn(async move {
+            let outcome = match builder.from_form(&config) {
+                Ok(gateway) => gateway.test_connection().await.map_err(FormTestError::Ai),
+                Err(e) => Err(FormTestError::Build(e.to_string())),
+            };
+            let next = match outcome {
+                Ok(()) => ConnectionTest::Passed,
+                Err(FormTestError::Build(msg)) => {
+                    let kind = ConnectionFailureKind::InvalidConfig;
+                    ConnectionTest::Failed {
+                        kind,
+                        guidance: kind.guidance().to_string(),
+                        detail: msg,
+                    }
+                }
+                Err(FormTestError::Ai(e)) => {
+                    let kind = connection_failure(&e, has_proxy);
+                    let address = provider_preset(&config.provider_id)
+                        .map(|p| p.base_url.to_string())
+                        .unwrap_or_default();
+                    let detail = if address.is_empty() {
+                        e.to_string()
+                    } else {
+                        // 失败信息带实际请求地址，便于用户自查 base URL / provider
+                        format!("{e}；请求地址：{address}")
+                    };
+                    ConnectionTest::Failed {
+                        kind,
+                        guidance: kind.guidance().to_string(),
+                        detail,
+                    }
+                }
+            };
+            apply(&inner, |g| {
+                // 期间表单已改或重新测试：旧结果作废
+                if g.connection_seq == seq {
+                    g.connection_test = next;
+                }
+            });
+        });
+    }
+
+    /// 表单 → 连通测试用网关配置（不落盘）：模型名留空用预设默认；key 输入
+    /// 非空用输入值（不保存），否则用该 provider 已保存的 key（重新打开设置
+    /// 页后不必重填就能重测）。
+    fn form_gateway_config(&self, form: &AiConfigForm) -> GatewayConfig {
+        let settings = AppSettings {
+            provider: Some(form.provider.trim().to_string()),
+            model: (!form.model.trim().is_empty()).then(|| form.model.trim().to_string()),
+            proxy: (!form.proxy.trim().is_empty()).then(|| form.proxy.trim().to_string()),
+            onboarded: false,
+        };
+        let mut config = GatewayConfig::resolve(&settings, &self.keystore);
+        if !form.key_input.is_empty() {
+            config.api_key = Some(form.key_input.clone());
+        }
+        config
     }
 
     /// 主界面本地模式标注（S3）：未配置可用 key，或最近一次 AI 请求阶段失败

@@ -151,6 +151,7 @@ export component AppWindow inherits Window {
     callback open-settings();
     callback close-settings();
     callback settings-save();
+    callback settings-test-connection();
 
     in property <string> generating-hint;
 
@@ -172,6 +173,11 @@ export component AppWindow inherits Window {
     in property <string> settings-feedback;
     // 设置页可见（主窗口内的全屏状态，S2–S4）
     in property <bool> settings-visible;
+    // 连通测试结果（S2）：摘要（「✓ 测试通过」/「测试失败：key 无效」等）、
+    // 失败指引与详情（含实际请求地址）、是否通过（界面配色）
+    in property <string> connection-summary;
+    in property <string> connection-detail;
+    in property <bool> connection-passed;
 
     VerticalLayout {
         // 标签栏（S6/S7：多标签会话；关闭执行中标签需确认）
@@ -796,6 +802,24 @@ export component AppWindow inherits Window {
                         text: "保存";
                         clicked => { root.settings-save(); }
                     }
+                    settings-test-connection-button := Button {
+                        text: "测试连接";
+                        clicked => { root.settings-test-connection(); }
+                    }
+                }
+                connection-summary-label := Text {
+                    visible: root.connection-summary != "";
+                    text: root.connection-summary;
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: root.connection-passed ? #166534 : #b91c1c;
+                }
+                connection-detail-label := Text {
+                    visible: root.connection-detail != "";
+                    text: root.connection-detail;
+                    font-size: 11px;
+                    color: #6b7280;
+                    wrap: word-wrap;
                 }
                 settings-feedback-label := Text {
                     visible: root.settings-feedback != "";
@@ -925,6 +949,25 @@ export component AppWindow inherits Window {
                             text: "保存并进入";
                             clicked => { root.onboarding-finish(); }
                         }
+                        onboarding-test-connection-button := Button {
+                            text: "测试连接";
+                            clicked => { root.settings-test-connection(); }
+                        }
+                    }
+                    onboarding-connection-summary-label := Text {
+                        visible: root.connection-summary != "";
+                        text: root.connection-summary;
+                        font-size: 12px;
+                        font-weight: 700;
+                        color: root.connection-passed ? #166534 : #b91c1c;
+                        wrap: word-wrap;
+                    }
+                    onboarding-connection-detail-label := Text {
+                        visible: root.connection-detail != "";
+                        text: root.connection-detail;
+                        font-size: 11px;
+                        color: #6b7280;
+                        wrap: word-wrap;
                     }
                     Text {
                         visible: root.settings-feedback != "";

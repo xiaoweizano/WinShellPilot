@@ -9,7 +9,7 @@ mod common;
 use common::{build_app, click_id, make_setup_controller};
 use slint::Model;
 use win_ps_core::settings::SettingsStore;
-use win_ps_ui::OnboardingStep;
+use win_ps_ui::{ConnectionTest, Controller, OnboardingStep};
 
 /// S1：首次启动展示引导遮罩（产品一句话说明、「配置 AI」与「先不配置，
 /// 直接使用」两个入口）；选「先不配置，直接使用」→ 进入主界面且状态为本地
@@ -207,4 +207,238 @@ async fn s2_settings_form_saves_provider_model_proxy_and_encrypts_key() {
         !cards[0].local_mode,
         "保存后 AI 功能可用：生成 AI 卡片而不是回落本地模式"
     );
+}
+
+/// 等待连通测试得出结果（不是 Idle/Testing）；返回最终结果。
+async fn wait_connection(controller: &Controller) -> ConnectionTest {
+    let mut state = ConnectionTest::Idle;
+    common::wait_for(std::time::Duration::from_secs(10), || {
+        state = controller.settings_view().connection;
+        !matches!(&state, ConnectionTest::Idle | ConnectionTest::Testing)
+    })
+    .await;
+    state
+}
+
+/// S2：在设置页选择 provider、填入有效 key 并点「测试连接」→ 显示「✓ 测试通过」；
+/// 保存后主界面 AI 功能可用（生成 AI 卡片而不是回落本地模式），key 在设置页
+/// 只显示脱敏状态「已配置」。
+#[tokio::test]
+async fn s2_settings_test_connection_passes_then_save_enables_ai() {
+    let fx = make_setup_controller(
+        vec![
+            Ok(vec!["pong".to_string()]),
+            Ok(vec![common::GOOD_JSON.to_string()]),
+        ],
+        true,
+    );
+    let controller = &fx.controller;
+    let app = build_app(controller);
+
+    // 进入设置页，选 provider、填入有效 key
+    click_id(&app, "AppWindow::settings-entry-button");
+    win_ps_ui::app::refresh(&app, controller);
+    app.invoke_settings_select_provider("deepseek".into());
+    app.invoke_settings_key_edited("sk-valid-key".into());
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(app.get_selected_provider(), "deepseek");
+
+    // 点「测试连接」→ 显示测试通过（✓）
+    click_id(&app, "AppWindow::settings-test-connection-button");
+    let state = wait_connection(controller).await;
+    assert_eq!(state, ConnectionTest::Passed, "有效 key → 测试通过");
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(
+        app.get_connection_summary().contains("测试通过"),
+        "界面显示测试通过：{:?}",
+        app.get_connection_summary()
+    );
+    assert!(app.get_connection_summary().contains('✓'), "测试通过显示 ✓");
+    assert!(app.get_connection_passed(), "通过配色状态");
+    let summary_label = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "AppWindow::connection-summary-label",
+    )
+    .next()
+    .expect("应有连通测试结果文本");
+    assert_eq!(
+        summary_label.accessible_label().as_deref(),
+        Some("✓ 测试通过")
+    );
+    assert_eq!(fx.mock.call_count(), 1, "测试连接调核心最小对话请求一次");
+
+    // 保存：key 经核心加密保存，设置页只显示脱敏状态
+    click_id(&app, "AppWindow::save-settings-button");
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(app.get_key_input(), "", "保存后 key 输入框清空");
+    assert_eq!(app.get_key_status(), "已配置", "只显示脱敏状态");
+    assert!(!controller.local_mode(), "保存后主界面 AI 功能可用");
+
+    // 返回主界面：AI 生成走 AI 卡片（不回落本地模式）
+    click_id(&app, "AppWindow::close-settings-button");
+    win_ps_ui::app::refresh(&app, controller);
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    let cards = common::wait_cards(controller).await;
+    assert!(!cards[0].local_mode, "保存后主界面 AI 功能可用");
+}
+
+/// S2（失败分支）：连通测试失败时显示失败原因（key 无效 / 代理不通 /
+/// 网络不通）与对应指引，指引含实际请求地址便于自查；表单改动后旧结果作废；
+/// 测试失败不阻塞保存。
+#[tokio::test]
+async fn s2_connection_failure_shows_reason_and_guidance() {
+    use win_ps_core::{AiError, RequestFailureKind};
+    let failure = |kind| {
+        Err::<Vec<String>, AiError>(AiError::RequestFailed {
+            kind,
+            message: "HTTP 401".into(),
+        })
+    };
+    let fx = make_setup_controller(
+        vec![
+            failure(RequestFailureKind::Auth),
+            failure(RequestFailureKind::Network),
+            failure(RequestFailureKind::Network),
+        ],
+        true,
+    );
+    let controller = &fx.controller;
+    let app = build_app(controller);
+    controller.open_settings();
+    controller.settings_select_provider("deepseek");
+    controller.settings_key_changed("sk-invalid-key");
+    win_ps_ui::app::refresh(&app, controller);
+
+    // 认证失败 → key 无效 + 指引（带实际请求地址）
+    click_id(&app, "AppWindow::settings-test-connection-button");
+    let state = wait_connection(controller).await;
+    match &state {
+        ConnectionTest::Failed { kind, .. } => assert_eq!(kind.label(), "key 无效"),
+        other => panic!("认证失败应映射为 key 无效，实际：{other:?}"),
+    }
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(app.get_connection_summary(), "测试失败：key 无效");
+    assert!(!app.get_connection_passed());
+    let detail = app.get_connection_detail();
+    assert!(detail.contains("请检查 API key"), "key 无效指引：{detail}");
+    assert!(
+        detail.contains("请求地址：https://api.deepseek.com/v1"),
+        "指引带实际请求地址：{detail}"
+    );
+
+    // 表单改动：旧测试结果作废（回到 Idle）
+    app.invoke_settings_proxy_edited("http://127.0.0.1:7890".into());
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(
+        controller.settings_view().connection,
+        ConnectionTest::Idle,
+        "改表单后旧结果作废"
+    );
+    assert_eq!(app.get_connection_detail(), "");
+
+    // 填了代理但网络失败 → 代理不通
+    click_id(&app, "AppWindow::settings-test-connection-button");
+    let state = wait_connection(controller).await;
+    match &state {
+        ConnectionTest::Failed { kind, .. } => assert_eq!(kind.label(), "代理不通"),
+        other => panic!("填了代理的网络失败应为代理不通，实际：{other:?}"),
+    }
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(app.get_connection_summary().contains("代理不通"));
+    let detail = app.get_connection_detail();
+    assert!(detail.contains("请检查代理地址"), "代理不通指引：{detail}");
+
+    // 清空代理（直连）后的网络失败 → 网络不通
+    app.invoke_settings_proxy_edited("".into());
+    click_id(&app, "AppWindow::settings-test-connection-button");
+    let state = wait_connection(controller).await;
+    match &state {
+        ConnectionTest::Failed { kind, .. } => assert_eq!(kind.label(), "网络不通"),
+        other => panic!("直连网络失败应为网络不通，实际：{other:?}"),
+    }
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(app.get_connection_summary().contains("网络不通"));
+    let detail = app.get_connection_detail();
+    assert!(detail.contains("请检查网络连接"), "网络不通指引：{detail}");
+
+    // 测试失败不阻塞保存
+    click_id(&app, "AppWindow::save-settings-button");
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(app.get_settings_feedback(), "已保存", "测试失败不阻塞保存");
+    let settings = SettingsStore::open(&fx.settings_path).load().unwrap();
+    assert_eq!(settings.provider.as_deref(), Some("deepseek"));
+}
+
+/// 失败类别映射（design：key 无效 / 网络不通 / 代理不通）与各类错误的指引。
+#[test]
+fn connection_failure_maps_error_kinds_to_guidance() {
+    use win_ps_core::{AiError, RequestFailureKind};
+    use win_ps_ui::setup::connection_failure;
+    use win_ps_ui::ConnectionFailureKind;
+    let failed = |kind| AiError::RequestFailed {
+        kind,
+        message: "x".into(),
+    };
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::Auth), false),
+        ConnectionFailureKind::KeyInvalid
+    );
+    assert_eq!(ConnectionFailureKind::KeyInvalid.label(), "key 无效");
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::Network), false),
+        ConnectionFailureKind::Network
+    );
+    assert_eq!(ConnectionFailureKind::Network.label(), "网络不通");
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::Network), true),
+        ConnectionFailureKind::Proxy
+    );
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::Timeout), true),
+        ConnectionFailureKind::Proxy
+    );
+    assert_eq!(ConnectionFailureKind::Proxy.label(), "代理不通");
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::Quota), false),
+        ConnectionFailureKind::Quota
+    );
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::Server), false),
+        ConnectionFailureKind::Server
+    );
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::InvalidConfig), false),
+        ConnectionFailureKind::InvalidConfig
+    );
+    assert_eq!(
+        connection_failure(&failed(RequestFailureKind::NotConfigured), false),
+        ConnectionFailureKind::NotConfigured
+    );
+    assert_eq!(
+        connection_failure(
+            &AiError::StreamInterrupted {
+                partial: "a".into(),
+                message: "x".into()
+            },
+            false
+        ),
+        ConnectionFailureKind::Interrupted
+    );
+    assert_eq!(
+        connection_failure(&AiError::Parse("x".into()), false),
+        ConnectionFailureKind::Response
+    );
+    for kind in [
+        ConnectionFailureKind::KeyInvalid,
+        ConnectionFailureKind::NotConfigured,
+        ConnectionFailureKind::Network,
+        ConnectionFailureKind::Proxy,
+        ConnectionFailureKind::Quota,
+        ConnectionFailureKind::Server,
+        ConnectionFailureKind::InvalidConfig,
+        ConnectionFailureKind::Interrupted,
+        ConnectionFailureKind::Response,
+    ] {
+        assert!(!kind.guidance().is_empty(), "{kind:?} 应有指引");
+    }
 }

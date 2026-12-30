@@ -15,7 +15,8 @@ pub use controller::{
     TabState,
 };
 pub use setup::{
-    AiConfigForm, KeyStatus, OnboardingState, OnboardingStep, ProviderOption, SettingsView,
+    AiConfigForm, ConnectionFailureKind, ConnectionTest, KeyStatus, OnboardingState, OnboardingStep,
+    ProviderOption, SettingsView,
 };
 pub use suggest::{CoreSuggestSource, SuggestSource, SuggestionItem};
 pub use table::{OutputRow, TableData};

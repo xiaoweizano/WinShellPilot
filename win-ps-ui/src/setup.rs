@@ -6,6 +6,7 @@
 //!   连通测试结果与失败原因指引、清空历史二次确认。
 
 use win_ps_core::ai::gateway::{provider_preset, PROVIDER_PRESETS};
+use win_ps_core::{AiError, RequestFailureKind};
 
 /// 引导：产品一句话说明（小白用户能看懂的说法）。
 pub const PRODUCT_TAGLINE: &str =
@@ -123,4 +124,148 @@ pub struct SettingsView {
     pub key_status: KeyStatus,
     /// 保存/校验反馈文本。
     pub feedback: String,
+    /// 连通测试结果（设置页与引导配置页「测试连接」，S2）。
+    pub connection: ConnectionTest,
+}
+
+/// 连通测试失败类别（design：失败时按错误类别映射指引：key 无效 / 网络不通 /
+/// 代理不通）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectionFailureKind {
+    /// 认证失败（401/403）：key 无效。
+    KeyInvalid,
+    /// 未填写 key（或未选 provider）。
+    NotConfigured,
+    /// 网络不通（未填代理）。
+    Network,
+    /// 代理不通（填了代理但连接失败或超时）。
+    Proxy,
+    /// 配额不足（429）。
+    Quota,
+    /// 服务端错误（5xx 与其他非 2xx）。
+    Server,
+    /// 配置无效（代理地址非法等）。
+    InvalidConfig,
+    /// 响应中途断开。
+    Interrupted,
+    /// 返回内容异常（无法识别）。
+    Response,
+}
+
+impl ConnectionFailureKind {
+    /// 失败类别标签（显示在「测试失败：<标签>」）。
+    pub fn label(self) -> &'static str {
+        match self {
+            ConnectionFailureKind::KeyInvalid => "key 无效",
+            ConnectionFailureKind::NotConfigured => "未配置 key",
+            ConnectionFailureKind::Network => "网络不通",
+            ConnectionFailureKind::Proxy => "代理不通",
+            ConnectionFailureKind::Quota => "配额不足",
+            ConnectionFailureKind::Server => "服务端错误",
+            ConnectionFailureKind::InvalidConfig => "配置无效",
+            ConnectionFailureKind::Interrupted => "连接中断",
+            ConnectionFailureKind::Response => "返回异常",
+        }
+    }
+
+    /// 对应指引（告诉不懂术语的用户下一步怎么做）。
+    pub fn guidance(self) -> &'static str {
+        match self {
+            ConnectionFailureKind::KeyInvalid => {
+                "请检查 API key 是否正确（是否多复制了空格、是否已过期或被禁用），确认后重新填写。"
+            }
+            ConnectionFailureKind::NotConfigured => "请先填写 API key 再测试连接。",
+            ConnectionFailureKind::Network => {
+                "请检查网络连接是否正常；如果所在网络需要代理，请在「代理地址」里填写后重试。"
+            }
+            ConnectionFailureKind::Proxy => {
+                "请检查代理地址与端口是否正确、代理软件是否已启动，然后重试。"
+            }
+            ConnectionFailureKind::Quota => {
+                "账户配额不足（429）：请检查服务商账户余额或调用频率限制。"
+            }
+            ConnectionFailureKind::Server => "AI 服务暂时不可用（服务端错误）：请稍后重试。",
+            ConnectionFailureKind::InvalidConfig => "配置无效：请检查服务商、模型名与代理地址。",
+            ConnectionFailureKind::Interrupted => {
+                "连接中断：响应中途断开，请检查网络或代理稳定性后重试。"
+            }
+            ConnectionFailureKind::Response => {
+                "返回内容无法识别：请检查模型名是否正确后重试。"
+            }
+        }
+    }
+}
+
+/// 连通测试失败 → 失败类别（`has_proxy` 表示表单填了代理：网络类失败归为「代理不通」）。
+pub fn connection_failure(error: &AiError, has_proxy: bool) -> ConnectionFailureKind {
+    match error {
+        AiError::RequestFailed { kind, .. } => match kind {
+            RequestFailureKind::Auth => ConnectionFailureKind::KeyInvalid,
+            RequestFailureKind::NotConfigured => ConnectionFailureKind::NotConfigured,
+            RequestFailureKind::Network | RequestFailureKind::Timeout => {
+                if has_proxy {
+                    ConnectionFailureKind::Proxy
+                } else {
+                    ConnectionFailureKind::Network
+                }
+            }
+            RequestFailureKind::Quota => ConnectionFailureKind::Quota,
+            RequestFailureKind::Server => ConnectionFailureKind::Server,
+            RequestFailureKind::InvalidConfig => ConnectionFailureKind::InvalidConfig,
+        },
+        AiError::StreamInterrupted { .. } => ConnectionFailureKind::Interrupted,
+        AiError::Parse(_) => ConnectionFailureKind::Response,
+    }
+}
+
+/// 连通测试结果（设置页与引导配置页共用，S2）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectionTest {
+    /// 尚未测试（或表单已修改，旧结果作废）。
+    Idle,
+    /// 正在测试。
+    Testing,
+    /// 测试通过。
+    Passed,
+    /// 测试失败：失败类别 + 指引 + 详情（错误信息，带实际请求地址便于自查）。
+    Failed {
+        kind: ConnectionFailureKind,
+        guidance: String,
+        detail: String,
+    },
+}
+
+impl ConnectionTest {
+    /// 结果摘要（界面主行）：通过显示「✓ 测试通过」，失败显示「测试失败：<类别>」。
+    pub fn summary(&self) -> String {
+        match self {
+            ConnectionTest::Idle => String::new(),
+            ConnectionTest::Testing => "正在测试连接…".into(),
+            ConnectionTest::Passed => "✓ 测试通过".into(),
+            ConnectionTest::Failed { kind, .. } => {
+                format!("测试失败：{}", kind.label())
+            }
+        }
+    }
+
+    /// 失败时的指引与详情（通过/测试中为空）。
+    pub fn detail(&self) -> String {
+        match self {
+            ConnectionTest::Failed {
+                guidance, detail, ..
+            } => {
+                if detail.is_empty() {
+                    guidance.clone()
+                } else {
+                    format!("{guidance}\n{detail}")
+                }
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// 是否测试通过（界面配色用）。
+    pub fn passed(&self) -> bool {
+        matches!(self, ConnectionTest::Passed)
+    }
 }

@@ -198,6 +198,12 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
             controller.settings_save();
         });
     }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_test_connection(move || {
+            controller.settings_test_connection();
+        });
+    }
 
     refresh(&app, &controller);
     Ok(app)
@@ -234,7 +240,12 @@ fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
     app.set_proxy_input(form.proxy.into());
     app.set_key_status(controller.key_status().label().into());
     app.set_settings_feedback(controller.feedback().into());
-    app.set_settings_visible(controller.settings_view().visible);
+    let view = controller.settings_view();
+    app.set_settings_visible(view.visible);
+    // 连通测试结果（S2）：摘要（通过/失败类别）+ 指引与详情
+    app.set_connection_summary(view.connection.summary().into());
+    app.set_connection_detail(view.connection.detail().into());
+    app.set_connection_passed(view.connection.passed());
 }
 
 /// 控制器状态 → 窗口属性（UI 线程）。
