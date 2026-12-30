@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use win_ps_core::ai::gateway::{AiGateway, GenerationOutcome};
-use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, Provider};
+use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, ChatRole, Provider};
 
 /// 脚本化 mock provider：按脚本逐次返回（增量序列或错误），并记录每次收到的消息。
 struct MockProvider {
@@ -173,4 +173,87 @@ async fn s4_parse_failure_after_retry_returns_parse_error() {
 
     assert!(matches!(err, AiError::Parse(_)), "实际：{err:?}");
     assert_eq!(mock.call_count(), 2, "只重试一次");
+}
+
+use win_ps_core::ai::gateway::{DiagnosisInput, DiagnosisOutcome};
+
+/// 合法的诊断输出（原因提及报错关键信息 + 至少一条修复命令）。
+const GOOD_DIAGNOSE_JSON: &str = r#"{"cause":"80 端口被 PID 为 4 的系统进程监听，普通方式无法直接结束","fix_commands":[{"command":"netstat -ano | findstr :80","explanation":"确认 PID 后再决定处理方式"}]}"#;
+
+fn diagnose_input() -> DiagnosisInput {
+    DiagnosisInput {
+        command: "Get-NetTCPConnection -LocalPort 80".into(),
+        exit_code: Some(1),
+        error_text: "Get-NetTCPConnection : 没有找到与属性匹配的 MSFT_NetTCPConnection 对象。80 端口无匹配".into(),
+    }
+}
+
+/// S5 THEN：返回失败原因分析（提及报错中的关键信息）与至少一条修复命令。
+#[tokio::test]
+async fn s5_diagnosis_returns_cause_and_fix_commands() {
+    let (gateway, mock) = mock_gateway(vec![Ok(vec![GOOD_DIAGNOSE_JSON.to_string()])]);
+
+    let outcome = gateway
+        .diagnose_failure(&diagnose_input())
+        .await
+        .expect("diagnose must succeed");
+
+    let DiagnosisOutcome::Ai(diagnosis) = outcome else {
+        panic!("应为 AI 诊断结果：{outcome:?}")
+    };
+    // 原因提及报错中的关键信息（canned 原因含「80 端口」）
+    let cause = diagnosis.cause.clone();
+    assert!(cause.contains("80"), "原因须提及报错关键信息：{cause}");
+    assert!(diagnosis.fix_commands.len() >= 1, "至少一条修复命令");
+    assert!(diagnosis.fix_commands.iter().all(|f| !f.command.is_empty()));
+
+    // 诊断 prompt 必须包含命令、退出码与报错全文
+    let messages = mock.last_messages();
+    let user = messages
+        .iter()
+        .find(|m| m.role == ChatRole::User && m.content.contains("执行失败的命令"))
+        .expect("诊断 user prompt");
+    assert!(user.content.contains("Get-NetTCPConnection -LocalPort 80"), "须含命令：{}", user.content);
+    assert!(user.content.contains("退出码：1"), "须含退出码：{}", user.content);
+    assert!(user.content.contains("没有找到与属性匹配"), "须含报错全文：{}", user.content);
+}
+
+/// S5 补充（design：解析失败重试一次）。
+#[tokio::test]
+async fn s5_diagnosis_parse_failure_retries_once() {
+    let (gateway, mock) = mock_gateway(vec![
+        Ok(vec!["我先分析一下，稍等".to_string()]),
+        Ok(vec![GOOD_DIAGNOSE_JSON.to_string()]),
+    ]);
+
+    let outcome = gateway
+        .diagnose_failure(&diagnose_input())
+        .await
+        .expect("retry must succeed");
+
+    assert!(matches!(outcome, DiagnosisOutcome::Ai(_)));
+    assert_eq!(mock.call_count(), 2, "解析失败必须恰好重试一次");
+    let retry_messages = mock.last_messages();
+    assert!(retry_messages.iter().any(|m| m.content.contains("无法解析")));
+}
+
+/// S5 补充：断流保留已收内容（DiagnosisOutcome::Interrupted）。
+#[tokio::test]
+async fn s5_diagnosis_stream_interruption_keeps_partial() {
+    let (gateway, _mock) = mock_gateway(vec![Err(AiError::StreamInterrupted {
+        partial: "原因分析：80 端口".into(),
+        message: "连接中断".into(),
+    })]);
+
+    let outcome = gateway
+        .diagnose_failure(&diagnose_input())
+        .await
+        .expect("断流映射为结果而非错误");
+
+    match outcome {
+        DiagnosisOutcome::Interrupted { partial } => {
+            assert_eq!(partial, "原因分析：80 端口")
+        }
+        other => panic!("应为断流保留：{other:?}"),
+    }
 }

@@ -253,6 +253,49 @@ impl AiGateway {
             .map(GenerationOutcome::Ai)
             .map_err(|e| AiError::Parse(format!("结构化解析失败（已重试一次）：{e}")))
     }
+
+    /// 错误诊断：命令 + 退出码 + 报错全文 → 原因分析 + 修复命令（S5）。
+    ///
+    /// 重试口径与 `generate_command` 一致；请求阶段失败（含未配 key）原样
+    /// 返回 `AiError::RequestFailed`，由诊断路由（2.4）决定「AI 诊断不可用」
+    /// 提示或降级路径；断流返回 `DiagnosisOutcome::Interrupted` 保留已收内容。
+    pub async fn diagnose_failure(
+        &self,
+        input: &DiagnosisInput,
+    ) -> std::result::Result<DiagnosisOutcome, AiError> {
+        let mut messages = vec![
+            ChatMessage::system(diagnose_system_prompt()),
+            ChatMessage::user(diagnose_user_prompt(input)),
+        ];
+        let text = match self.chat_with_retry(&messages).await {
+            Ok(t) => t,
+            Err(AiError::StreamInterrupted { partial, .. }) => {
+                return Ok(DiagnosisOutcome::Interrupted { partial });
+            }
+            Err(e) => return Err(e),
+        };
+        match parse_ai_diagnosis(&text) {
+            Ok(diagnosis) => return Ok(DiagnosisOutcome::Ai(diagnosis)),
+            Err(first_error) => {
+                // 解析失败重试一次：附原输出与纠错要求（design）
+                messages.push(ChatMessage::assistant(text));
+                messages.push(ChatMessage::user(format!(
+                    "{}\n解析错误：{first_error}",
+                    diagnose_retry_prompt()
+                )));
+            }
+        }
+        let text = match self.chat_with_retry(&messages).await {
+            Ok(t) => t,
+            Err(AiError::StreamInterrupted { partial, .. }) => {
+                return Ok(DiagnosisOutcome::Interrupted { partial });
+            }
+            Err(e) => return Err(e),
+        };
+        parse_ai_diagnosis(&text)
+            .map(DiagnosisOutcome::Ai)
+            .map_err(|e| AiError::Parse(format!("结构化解析失败（已重试一次）：{e}")))
+    }
 }
 
 fn ai_error_to_core(e: AiError) -> CoreError {
@@ -303,6 +346,113 @@ pub fn command_user_prompt(request: &str) -> String {
 pub fn parse_retry_prompt() -> &'static str {
     "上一次输出无法解析为要求的 JSON。请严格只输出一个符合格式的 JSON 对象：\
 {\"command\":...,\"explanations\":[...],\"risk_tags\":[...]}，不要任何其他文字。"
+}
+
+/// 一次诊断输入（design：命令、退出码、报错全文）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagnosisInput {
+    pub command: String,
+    /// 进程退出码；无（被中止等）为 `None`。
+    pub exit_code: Option<i32>,
+    /// 完整报错文本（stderr 与 stdout 中的错误信息）。
+    pub error_text: String,
+}
+
+/// AI 诊断结果：原因分析 + 修复命令（design：修复命令必须经闸门）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiDiagnosis {
+    /// 中文原因分析（应提及报错中的关键信息）。
+    pub cause: String,
+    /// 至少一条修复命令。
+    pub fix_commands: Vec<FixCommand>,
+}
+
+/// 一条修复命令及其中文解释。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixCommand {
+    pub command: String,
+    pub explanation: String,
+}
+
+/// 一次诊断的返回。
+#[derive(Debug, Clone, PartialEq)]
+pub enum DiagnosisOutcome {
+    /// AI 诊断成功。
+    Ai(AiDiagnosis),
+    /// 流式中断：保留已收内容，走重试入口（不回落）。
+    Interrupted { partial: String },
+}
+
+/// 错误诊断的系统 prompt（S5：输入命令/退出码/报错全文，输出原因 + 修复命令）。
+pub fn diagnose_system_prompt() -> &'static str {
+    "你是 Windows PowerShell 诊断专家。用户给你一条执行失败的命令、退出码与完整报错，\
+你输出中文原因分析（必须提及报错中的关键信息）与至少一条修复命令。\n\
+只输出一个 JSON 对象，禁止输出其他文字或代码围栏，格式：\n\
+{\"cause\":\"中文原因分析\",\"fix_commands\":[{\"command\":\"修复命令\",\"explanation\":\"中文解释\"}]}\n\
+修复命令同样会经本地安全闸门分级，须经用户确认后才会执行。"
+}
+
+/// 错误诊断的用户 prompt。
+pub fn diagnose_user_prompt(input: &DiagnosisInput) -> String {
+    format!(
+        "执行失败的命令：{}\n退出码：{}\n完整报错：\n{}",
+        input.command,
+        match input.exit_code {
+            Some(code) => code.to_string(),
+            None => "未知".to_string(),
+        },
+        input.error_text
+    )
+}
+
+/// 诊断解析失败后的纠错要求（重试一次，design）。
+pub fn diagnose_retry_prompt() -> &'static str {
+    "上一次输出无法解析为要求的 JSON。请严格只输出一个符合格式的 JSON 对象：\
+{\"cause\":...,\"fix_commands\":[...]}，不要任何其他文字。"
+}
+
+/// 解析模型输出的诊断结果（cause 非空、至少一条修复命令）。
+pub fn parse_ai_diagnosis(text: &str) -> std::result::Result<AiDiagnosis, String> {
+    let json_text = extract_json_object(text)?;
+    let v: Value = serde_json::from_str(json_text).map_err(|e| format!("JSON 解析失败：{e}"))?;
+
+    let cause = v
+        .get("cause")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    if cause.is_empty() {
+        return Err("缺少 cause 字段或原因为空".into());
+    }
+
+    let Some(items) = v.get("fix_commands").and_then(Value::as_array) else {
+        return Err("缺少 fix_commands 数组".into());
+    };
+    let mut fix_commands = Vec::new();
+    for item in items {
+        let command = item
+            .get("command")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        if command.is_empty() {
+            return Err("fix_commands 存在空 command".into());
+        }
+        let explanation = item
+            .get("explanation")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        fix_commands.push(FixCommand { command, explanation });
+    }
+    if fix_commands.is_empty() {
+        return Err("fix_commands 为空（至少一条修复命令）".into());
+    }
+
+    Ok(AiDiagnosis { cause, fix_commands })
 }
 
 /// 从模型输出提取首个 `{` 到末个 `}` 的 JSON 文本（容忍代码围栏与多余文字）。
