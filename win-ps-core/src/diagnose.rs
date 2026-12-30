@@ -34,9 +34,13 @@ pub enum RoutedDiagnosis {
     Interrupted { partial: String },
 }
 
-/// 本地规则依次尝试（命中即返回；全部未命中 → `None`，由路由回落 AI）。
+/// 本地规则依次尝试（拼写、权限、编码、路径；命中即返回；全部未命中 →
+/// `None`，由路由回落 AI）。
 pub fn local_diagnose(input: &DiagnosisInput) -> Option<LocalDiagnosis> {
     spelling_rule(input)
+        .or_else(|| permission_rule(input))
+        .or_else(|| encoding_rule(input))
+        .or_else(|| path_rule(input))
 }
 
 /// 分层路由（S11）：本地规则命中直接返回且不调用 AI；未命中才回落 AI 诊断。
@@ -89,6 +93,70 @@ fn spelling_rule(input: &DiagnosisInput) -> Option<LocalDiagnosis> {
         summary: format!("命令「{bad}」不存在，很可能是拼写错误。"),
         suggestion: format!("你是不是想用「{suggestion}」？已按此给出修正命令。"),
         similar_command: Some(suggestion.to_string()),
+    })
+}
+
+/// 权限规则：拒绝访问 / 需管理员类报错 → 权限不足提示（离线秒级，S8）。
+fn permission_rule(input: &DiagnosisInput) -> Option<LocalDiagnosis> {
+    const MARKERS: &[&str] = &[
+        "拒绝访问",
+        "AccessDenied",
+        "Access denied",
+        "UnauthorizedAccess",
+        "需要管理员",
+        "以管理员身份",
+    ];
+    if !MARKERS.iter().any(|m| input.error_text.contains(m)) {
+        return None;
+    }
+    Some(LocalDiagnosis {
+        rule: "rule:permission",
+        summary: "命令因权限不足而失败。".into(),
+        suggestion: "以管理员身份重新运行本程序后再试；或检查目标文件/服务的访问权限。".into(),
+        similar_command: None,
+    })
+}
+
+/// 编码规则：输出乱码（GBK/UTF-8 不匹配的特征）→ 编码提示（离线秒级，S8）。
+fn encoding_rule(input: &DiagnosisInput) -> Option<LocalDiagnosis> {
+    let garbled = input.error_text.contains("锟斤拷")
+        || input.error_text.contains("烫烫烫")
+        || input.error_text.contains("\u{FFFD}\u{FFFD}")
+        || input.error_text.contains("乱码");
+    if !garbled {
+        return None;
+    }
+    Some(LocalDiagnosis {
+        rule: "rule:encoding",
+        summary: "输出出现乱码，多半是编码不匹配（GBK 与 UTF-8）。".into(),
+        suggestion: "本产品已内置编码适配；若仍乱码，可把输出重定向为 UTF-8 再查看：命令 | Out-File out.txt -Encoding utf8。".into(),
+        similar_command: None,
+    })
+}
+
+/// 路径规则：找不到路径 / 文件不存在类报错 → 路径检查建议（离线秒级，S8）。
+fn path_rule(input: &DiagnosisInput) -> Option<LocalDiagnosis> {
+    const MARKERS: &[&str] = &[
+        "找不到路径",
+        "Cannot find path",
+        "系统找不到指定的文件",
+        "FileNotFoundException",
+        "PathNotFound",
+    ];
+    if !MARKERS.iter().any(|m| input.error_text.contains(m)) {
+        return None;
+    }
+    let path = extract_first_quoted(&input.error_text).unwrap_or_default();
+    let summary = if path.is_empty() {
+        "找不到目标路径，路径不存在或拼写有误。".to_string()
+    } else {
+        format!("找不到路径「{path}」，路径不存在或拼写有误。")
+    };
+    Some(LocalDiagnosis {
+        rule: "rule:path",
+        summary,
+        suggestion: "检查路径拼写与盘符；用 Get-ChildItem 查看上级目录，确认实际名称后再试。".into(),
+        similar_command: None,
     })
 }
 
@@ -206,5 +274,51 @@ mod tests {
             "The term 'Get-Proces' is not recognized as the name of a cmdlet"
         ));
         assert!(!is_command_not_found("找不到路径 C:\\x"));
+    }
+
+    fn input(error_text: &str) -> DiagnosisInput {
+        DiagnosisInput {
+            command: "测试命令".into(),
+            exit_code: Some(1),
+            error_text: error_text.to_string(),
+        }
+    }
+
+    #[test]
+    fn permission_rule_hits_access_denied() {
+        let d = local_diagnose(&input(
+            "Stop-Service : 无法停止服务，因为拒绝访问。 (AccessDenied)",
+        ))
+        .expect("权限规则应命中");
+        assert_eq!(d.rule, "rule:permission");
+        assert!(d.summary.contains("权限"));
+        assert!(d.similar_command.is_none());
+    }
+
+    #[test]
+    fn encoding_rule_hits_mojibake() {
+        for text in [
+            "输出乱码：锟斤拷锟斤拷",
+            "替换字符：\u{FFFD}\u{FFFD}",
+            "看起来是乱码",
+        ] {
+            let d = local_diagnose(&input(text)).expect("编码规则应命中");
+            assert_eq!(d.rule, "rule:encoding", "文本：{text}");
+        }
+    }
+
+    #[test]
+    fn path_rule_hits_missing_path() {
+        let d = local_diagnose(&input(
+            "Get-Content : 找不到路径\u{201c}C:\\不存在\\a.txt\u{201d}，因为该路径不存在。",
+        ))
+        .expect("路径规则应命中");
+        assert_eq!(d.rule, "rule:path");
+        assert!(d.summary.contains("C:\\不存在\\a.txt"), "{}", d.summary);
+    }
+
+    #[test]
+    fn unrelated_error_misses_all_rules() {
+        assert!(local_diagnose(&input("OutOfMemoryException: 没有足够的内存继续执行命令。")).is_none());
     }
 }

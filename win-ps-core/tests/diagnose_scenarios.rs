@@ -131,3 +131,39 @@ async fn s11_ai_unavailable_yields_unavailable_outcome() {
     assert!(!reason.is_empty());
     assert_eq!(mock.call_count(), 1, "仅尝试一次 AI（NotConfigured 不可重试）");
 }
+
+use win_ps_core::diagnose::local_diagnose;
+
+/// S8 THEN：提交拼错的命令名及其「命令不存在」报错请求诊断，
+/// 本地诊断返回相似的正确命令建议（Get-Proces → Get-Process）。
+#[test]
+fn s8_spelling_error_gets_similar_command_suggestion() {
+    let input = DiagnosisInput {
+        command: "Get-Proces -Name explorer".into(),
+        exit_code: Some(1),
+        error_text: "Get-Proces : 无法将\u{201c}Get-Proces\u{201d}项识别为 cmdlet、函数、操作脚本文件或可运行程序的名称。".into(),
+    };
+    let d = local_diagnose(&input).expect("本地拼写规则应命中");
+    assert_eq!(d.similar_command.as_deref(), Some("Get-Process"), "实际：{d:?}");
+    assert!(d.summary.contains("Get-Proces"), "原因须提及拼错的命令：{}", d.summary);
+    assert!(!d.suggestion.is_empty());
+}
+
+/// S8 补充：四类规则（拼写、权限、编码、路径）离线可用，无需联网。
+#[test]
+fn s8_local_rules_cover_permission_encoding_path() {
+    let cases = [
+        ("Stop-Service : 无法停止服务，因为拒绝访问。", "rule:permission"),
+        ("输出是乱码：锟斤拷", "rule:encoding"),
+        ("Get-Content : 找不到路径\u{201c}C:\\x\\a.txt\u{201d}，因为该路径不存在。", "rule:path"),
+    ];
+    for (error_text, expected_rule) in cases {
+        let input = DiagnosisInput {
+            command: "测试命令".into(),
+            exit_code: Some(1),
+            error_text: error_text.to_string(),
+        };
+        let d = local_diagnose(&input).unwrap_or_else(|| panic!("规则应命中：{error_text}"));
+        assert_eq!(d.rule, expected_rule, "文本：{error_text}");
+    }
+}
