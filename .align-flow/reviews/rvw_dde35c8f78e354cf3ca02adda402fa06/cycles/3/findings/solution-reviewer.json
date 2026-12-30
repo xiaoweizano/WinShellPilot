@@ -1,0 +1,105 @@
+{
+  "reviewer": "solution-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "AI key 是用户凭据：DPAPI 加密存储（core-ai S1 基础回归）与 key 无效处理是本批安全不变量的载体；key 无效时回落本地速查库（local-knowledge S7）。"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "清空命令历史不可恢复且范围是全部标签会话（core-engine S12、ui-setup S4）；危险命令（删除目录树）经二次确认后才执行（safety-gate S6）。"
+    },
+    {
+      "key": "external_exposure",
+      "evidence": "BYOK 下用户 key 会随 AI 请求发送到用户自配的 provider 地址（含自定义 base URL），代理与连通测试均涉及该外发路径（ui-setup design、core-ai S3）。"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "「凡 AI 调用失败均回落」依赖网关对 OpenAI 兼容与 Claude 两类外部服务错误（超时、5xx、认证失败、配额不足）的统一识别与分类（core-ai proposal、local-knowledge S7）。"
+    }
+  ],
+  "structure_judgement": {
+    "applicable": true,
+    "states": [
+      {
+        "name": "会话状态（工作目录、环境变量）",
+        "owners": ["docs/knowledge/architecture.md", "openspec/changes/core-engine/design.md"]
+      },
+      {
+        "name": "命令历史（写入、查询、清空、内部调用旁路）",
+        "owners": ["openspec/changes/core-engine/specs/command-execution/spec.md", "openspec/changes/core-engine/tasks.md"]
+      },
+      {
+        "name": "AI key 加密存储",
+        "owners": ["openspec/changes/core-ai/specs/ai-gateway/spec.md", "openspec/changes/core-ai/design.md"]
+      },
+      {
+        "name": "非 key 设置与「已完成引导」标记存储",
+        "owners": ["openspec/changes/core-ai/specs/ai-gateway/spec.md", "openspec/changes/ui-setup/design.md"]
+      },
+      {
+        "name": "输入区 Enter 模式状态（AI 需求/命令）",
+        "owners": ["openspec/changes/ui-main/specs/main-window/spec.md", "openspec/changes/ui-main/proposal.md"]
+      },
+      {
+        "name": "风险分级后果文案模板",
+        "owners": ["openspec/changes/core-engine/specs/safety-gate/spec.md", "openspec/changes/ui-main/tasks.md"]
+      }
+    ],
+    "signals": [],
+    "conclusion": "keep",
+    "reason": "本批每个状态各有唯一维护者：会话状态与历史（含旁路、清空）收敛在 core-engine 内核，key 与设置存储归 core-ai，模式状态归 ui-main，后果模板归 core-engine 闸门；跨模块接缝（清空历史 API、后果文案模板、设置存储、内部调用旁路）均为「唯一提供方+取用方」结构，无一条规则需要在多处分别维护，也无补偿堆叠。签名查询的历史写入旁路是复用执行内核编码适配与版本探测的主动 API 设计（tasks 1.5 单点实现），不是被迫绕路，无需结构推演。S-1 的口径不一致属文档条文同步问题，已在 findings 处理，非状态归属缺陷。"
+  },
+  "findings": [
+    {
+      "id": "S-11",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "界面 SHALL 仅在用户点击执行（含危险命令二次确认）后运行命令，并在输出区流式展示结果。",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        },
+        {
+          "quote": "- [ ] 2.2 执行确认（含需确认及以上分级命令二次确认弹窗、后果文案按闸门分级模板）与输出区流式渲染、表格化、停止入口【验证 S2、S8】",
+          "source": "openspec/changes/ui-main/tasks.md"
+        },
+        {
+          "quote": "3. 确认执行：点「执行」；「需确认/危险」命令弹红色二次确认（写明后果 + 「仍要执行/取消」，后果文案按本地安全闸门分级模板生成，不用模型文案）。",
+          "source": "openspec/changes/ui-main/proposal.md"
+        }
+      ],
+      "plain_title": "卡片执行确认分级口径三处不一致",
+      "scenario": "AI 生成一条需确认级命令，用户在命令卡片上点「执行」。",
+      "consequence": "按 tasks 与旅程应弹二次确认，按 spec 条文点击即执行，实施与验收 S2 口径冲突。",
+      "recommendation": "本轮改动暴露：cycle 3 把 tasks 2.2 由「危险命令二次确认弹窗」改为「需确认及以上分级命令二次确认弹窗」并同步改写 S9，使未同步修改的「确认执行与输出」条文（括注只写危险命令二次确认）成为少数口径；proposal 旅程 3「需确认/危险」弹窗是旧文中的多数口径。统一为「需确认及以上弹二次确认」：把 spec 该 Requirement 括注改为「（需确认及以上分级命令二次确认）」，S2 的 WHEN 补充分级前提避免歧义；若维持 spec 现口径（卡片点击执行即视为已确认、仅危险命令再弹窗），则需回退 tasks 2.2 与旅程 3 措辞。两方向均自洽，属产品取舍（安全提示强度 vs 操作步骤），交用户裁决。"
+    },
+    {
+      "id": "S-12",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "按 Enter 或采纳候选即直接执行（同走安全闸门，需确认及以上分级命令二次确认）",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "- **THEN** 弹出含匹配命令与中文说明的候选列表，选择后补全到输入框",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        }
+      ],
+      "plain_title": "采纳候选后是否立即执行两处矛盾",
+      "scenario": "在「命令」模式输入命令前缀，候选弹出后选中一条候选。",
+      "consequence": "proposal 写采纳即直接执行，S3 写补全到输入框，行为相反且无法同时验收。",
+      "recommendation": "本轮改动暴露：旅程 1 重写时新增「即直接执行」措辞，与未同步修改的 S3「选择后补全到输入框」冲突；且 S3 的 WHEN 未限定模式，本轮引入「AI 需求/命令」模式概念后触发条件不清（proposal 说候选在「命令」模式弹出）。建议统一为两段式（采纳候选=补全到输入框，Enter 才执行，防误选导致意外执行）：修改旅程 1 为「按 Enter 执行（采纳候选先补全到输入框）」，并在 S3 的 WHEN 补「在『命令』模式下」。若产品意图是一段式（方向键选中后按 Enter 即执行），则需改写 S3 并在候选交互上说明防误触手段。"
+    }
+  ]
+}

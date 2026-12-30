@@ -8,17 +8,17 @@
   },
   "artifact_key": "mvp-shell",
   "tier": "HEAVY",
-  "cycle": 2,
+  "cycle": 3,
   "status": "reviewing",
   "source_record": {
-    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\2\\source-manifest.json",
-    "manifest_sha256": "5cf060a7a158317d604881ce20015a69abc7f9be27309392ea114c089d031f23",
+    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\3\\source-manifest.json",
+    "manifest_sha256": "ed4cd3402367d77842c184c39567f670855b311cd33a41c58888ed974fbe3cca",
     "record_kind": "source-manifest",
-    "prepared_cycle": 2
+    "prepared_cycle": 3
   },
   "workflow_runs": {
-    "knowledge_run_id": "run_10d43a561cd5465f8bec88b100050caa",
-    "output_run_id": "run_c7c8b2bd67034bbdabee75cbb002ef8c"
+    "knowledge_run_id": "run_3d15c7ccd1564fc0a8419fb2014c2e1d",
+    "output_run_id": "run_2f0df734ff0649faaaa669c21c6783cb"
   },
   "question_index": [],
   "rulings": [
@@ -59,6 +59,16 @@
       "cycle": 1,
       "decision": "A",
       "question": "智能提示的数据源在术语与架构决定里都写明三路（本地命令签名库、常用外部工具、用户历史），当前改动只落地了签名库且未写取舍。本批补齐另两路，还是明示第一版只做签名库？"
+    },
+    {
+      "finding_id": "A-12",
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "cycle": 2,
+      "decision": "B",
+      "question": "主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？"
     }
   ],
   "accepted_risks": [],
@@ -252,10 +262,123 @@
         "I-4"
       ],
       "note": "另开新意图：「已中止」标注补充「命令可能已部分执行」的提示与结果检查引导"
+    },
+    {
+      "topic_id": "T18",
+      "title": "Enter 交给 AI 还是执行无判别规则",
+      "disposition": "ruled",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "note": "B"
+    },
+    {
+      "topic_id": "T19",
+      "title": "手输需确认命令缺确认衔接",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-11"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T20",
+      "title": "清空历史的上游契约未定义",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-13",
+        "S-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T21",
+      "title": "签名查询内部执行污染用户历史",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-14"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T22",
+      "title": "ui-setup 依赖行漏了 ui-main",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T23",
+      "title": "确认弹窗后果文案闸门无条文",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T24",
+      "title": "安装程序打包缺 design 决定",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-9"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T25",
+      "title": "中止命令致会话状态变化丢失",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-15"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T26",
+      "title": "AI 降级触发清单漏超时等服务端失败",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-16"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T27",
+      "title": "第一版范围枚举漏安装程序打包",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "I-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
     }
   ],
   "ledger_folded_cycles": [
-    1
+    1,
+    2
   ],
   "cycle_history": [
     {
@@ -315,6 +438,35 @@
       "workflow_runs": {
         "knowledge_run_id": "run_861e0972cbd64968a0432fb55beedfdc",
         "output_run_id": "run_684cf3d523f749bdac5c6af9402fdfb8"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 2,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\2\\source-manifest.json",
+        "manifest_sha256": "5cf060a7a158317d604881ce20015a69abc7f9be27309392ea114c089d031f23",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 2
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "A-12",
+          "finding_ids": [
+            "A-12",
+            "S-10"
+          ],
+          "track": "merged",
+          "cycle": 2,
+          "question": "主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_10d43a561cd5465f8bec88b100050caa",
+        "output_run_id": "run_c7c8b2bd67034bbdabee75cbb002ef8c"
       },
       "reason": "source-or-protocol-changed"
     }
