@@ -8,12 +8,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use win_ps_core::ai::gateway::AiGateway;
+use win_ps_core::ai::gateway::{provider_preset, AiGateway, GatewayConfig};
 use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, Provider};
+use win_ps_core::keystore::ApiKeyStore;
+use win_ps_core::settings::{AppSettings, SettingsStore};
 use win_ps_core::shell::ShellExecutable;
+use win_ps_core::CoreEngine;
 use win_ps_ui::suggest::{SuggestSource, SuggestionItem};
 use win_ps_ui::{
-    Card, Controller, ControllerConfig, DiagnosisView, OutputPhase, PendingExec, TabState,
+    Card, Controller, ControllerConfig, DiagnosisView, GatewayBuilder, OutputPhase, PendingExec,
+    TabState,
 };
 
 /// 合法的结构化生成输出（与 core 测试同形）。
@@ -84,6 +88,62 @@ pub fn mock_gateway(script: Vec<Result<Vec<String>, AiError>>) -> (AiGateway, Ar
     let mock = MockProvider::new(script);
     let gateway = AiGateway::from_provider(mock.clone(), "mock-model");
     (gateway, mock)
+}
+
+/// 测试用网关装配器：把核心网关装配换回 mock provider。
+///
+/// - `always_configured = true`：ui-main 旧夹具口径（未配设置也当 AI 可用，
+///   不改变旧行为）；
+/// - `always_configured = false`：按真实口径判定——已保存的 provider + keystore
+///   里同 provider 的 key 才算已配置（保存设置后即时生效的断言用）。
+/// 连通测试（`from_form`）按表单值：填了 key 且 provider 是内置预设才算可测。
+pub struct MockGatewayBuilder {
+    mock: Arc<MockProvider>,
+    always_configured: bool,
+}
+
+impl GatewayBuilder for MockGatewayBuilder {
+    fn from_saved(&self, settings: &AppSettings, keystore: &ApiKeyStore) -> Result<AiGateway, win_ps_core::CoreError> {
+        let configured = self.always_configured || saved_configured(settings, keystore);
+        Ok(gateway_for(&self.mock, configured))
+    }
+
+    fn from_form(&self, config: &GatewayConfig) -> Result<AiGateway, win_ps_core::CoreError> {
+        let has_key = config.api_key.as_deref().map(|k| !k.is_empty()).unwrap_or(false);
+        let known = provider_preset(&config.provider_id).is_some();
+        Ok(gateway_for(&self.mock, has_key && known))
+    }
+}
+
+/// 已保存设置是否构成「AI 已配置」（与核心 `GatewayConfig::resolve` 同口径）。
+fn saved_configured(settings: &AppSettings, keystore: &ApiKeyStore) -> bool {
+    let Some(provider) = settings
+        .provider
+        .as_deref()
+        .filter(|p| provider_preset(p).is_some())
+    else {
+        return false;
+    };
+    keystore
+        .load()
+        .ok()
+        .flatten()
+        .map(|k| k.provider == provider)
+        .unwrap_or(false)
+}
+
+fn gateway_for(mock: &Arc<MockProvider>, configured: bool) -> AiGateway {
+    if configured {
+        AiGateway::from_provider(mock.clone(), "mock-model")
+    } else {
+        AiGateway::from_config(&GatewayConfig {
+            provider_id: String::new(),
+            model: String::new(),
+            proxy: None,
+            api_key: None,
+        })
+        .expect("空配置网关构造必成功")
+    }
 }
 
 /// 进程内唯一的临时目录（tag + pid + 纳秒时间戳），已创建。
@@ -161,6 +221,8 @@ pub fn make_controller_with_suggest(
 }
 
 /// 统一装配：真执行内核（临时历史库）+ mock AI 网关 + 指定提示源；已建一个标签。
+///
+/// ui-main 旧夹具：AI 网关总是可用（mock），设置存储标记已引导（不弹引导）。
 fn make_controller_full(
     script: Vec<Result<Vec<String>, AiError>>,
     suggest_source: Arc<MockSuggestSource>,
@@ -169,19 +231,126 @@ fn make_controller_full(
     let history = Arc::new(
         win_ps_core::HistoryStore::open(&dir.join("history.db")).expect("history store"),
     );
-    let engine = Arc::new(win_ps_core::CoreEngine::new(
-        cached_shell(),
-        Arc::clone(&history),
-    ));
-    let (gateway, mock) = mock_gateway(script);
+    let engine = Arc::new(CoreEngine::new(cached_shell(), Arc::clone(&history)));
+    let mock = MockProvider::new(script);
+    let gateway = AiGateway::from_provider(mock.clone(), "mock-model");
+    let settings_store = Arc::new(SettingsStore::open(dir.join("settings.json")));
+    // ui-main 旧夹具：已完成引导（引导流程由 ui-setup 场景测试驱动）
+    settings_store
+        .save(&AppSettings {
+            onboarded: true,
+            ..Default::default()
+        })
+        .expect("save settings");
+    let keystore = Arc::new(ApiKeyStore::open(dir.join("ai.key.bin")));
+    let builder = Arc::new(MockGatewayBuilder {
+        mock: mock.clone(),
+        always_configured: true,
+    });
     let controller = Arc::new(Controller::new(ControllerConfig {
         engine,
         gateway: Arc::new(gateway),
         runtime: tokio::runtime::Handle::current(),
         suggest_source,
+        settings_store,
+        keystore,
+        gateway_builder: builder,
     }));
     controller.new_tab();
     (controller, mock, history)
+}
+
+/// ui-setup 场景夹具：临时设置与 key 存储（同一目录）+ 真实口径的 mock 网关
+/// （按设置/key 存储判定已配置）+ 临时历史库。
+pub struct SetupFixture {
+    pub controller: Arc<Controller>,
+    pub mock: Arc<MockProvider>,
+    pub dir: PathBuf,
+    pub settings_path: PathBuf,
+    pub key_path: PathBuf,
+    pub history: Arc<win_ps_core::history::HistoryStore>,
+}
+
+impl SetupFixture {
+    /// 用同一设置/key/历史存储重新装配控制器（模拟再次启动应用）。
+    pub fn reopen(&self, script: Vec<Result<Vec<String>, AiError>>) -> SetupFixture {
+        make_setup_controller_at(&self.dir, script, false)
+    }
+}
+
+/// 装配 ui-setup 场景控制器：`onboarded = false` 模拟首次启动（未写完成标记）。
+pub fn make_setup_controller(
+    script: Vec<Result<Vec<String>, AiError>>,
+    onboarded: bool,
+) -> SetupFixture {
+    let dir = temp_dir("setup");
+    let settings_store = SettingsStore::open(dir.join("settings.json"));
+    if onboarded {
+        settings_store
+            .save(&AppSettings {
+                onboarded: true,
+                ..Default::default()
+            })
+            .expect("save settings");
+    }
+    make_setup_controller_at(&dir, script, false)
+}
+
+fn make_setup_controller_at(
+    dir: &std::path::Path,
+    script: Vec<Result<Vec<String>, AiError>>,
+    _onboarded: bool,
+) -> SetupFixture {
+    let settings_path = dir.join("settings.json");
+    let key_path = dir.join("ai.key.bin");
+    let history = Arc::new(
+        win_ps_core::HistoryStore::open(&dir.join("history.db")).expect("history store"),
+    );
+    let engine = Arc::new(CoreEngine::new(cached_shell(), Arc::clone(&history)));
+    let mock = MockProvider::new(script);
+    let builder = Arc::new(MockGatewayBuilder {
+        mock: mock.clone(),
+        always_configured: false,
+    });
+    let settings_store = Arc::new(SettingsStore::open(&settings_path));
+    let keystore = Arc::new(ApiKeyStore::open(&key_path));
+    let settings = settings_store.load().unwrap_or_default();
+    let gateway = builder
+        .from_saved(&settings, &keystore)
+        .expect("initial gateway");
+    let controller = Arc::new(Controller::new(ControllerConfig {
+        engine,
+        gateway: Arc::new(gateway),
+        runtime: tokio::runtime::Handle::current(),
+        suggest_source: MockSuggestSource::new(vec![]),
+        settings_store,
+        keystore,
+        gateway_builder: builder,
+    }));
+    controller.new_tab();
+    SetupFixture {
+        controller,
+        mock,
+        dir: dir.to_path_buf(),
+        settings_path,
+        key_path,
+        history,
+    }
+}
+
+/// 用 Slint 无头测试后端建主窗口（与 ui_binding 同一后端；无事件循环模式，
+/// 状态刷新由测试显式调 `win_ps_ui::app::refresh`）。
+pub fn build_app(controller: &Arc<Controller>) -> win_ps_ui::app::AppWindow {
+    i_slint_backend_testing::init_no_event_loop();
+    win_ps_ui::app::build(controller.clone()).expect("主窗口创建失败")
+}
+
+/// 点击指定元素 id 的控件（元素 id 形如 `AppWindow::onboarding-skip-button`）。
+pub fn click_id(app: &win_ps_ui::app::AppWindow, element_id: &str) {
+    let element = i_slint_backend_testing::ElementHandle::find_by_element_id(app, element_id)
+        .next()
+        .unwrap_or_else(|| panic!("找不到界面元素 {element_id}"));
+    element.mock_single_click(slint::platform::PointerEventButton::Left);
 }
 
 /// 轮询等待谓词成立（超时 panic）。

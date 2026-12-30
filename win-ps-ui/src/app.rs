@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use crate::controller::{risk_label, CardStatus, Controller, DiagnosisView, InputMode};
+use crate::setup::OnboardingStep;
 
 slint::include_modules!();
 
@@ -135,15 +136,88 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
             controller.cancel_execute();
         });
     }
+    // 首次启动引导与 AI 配置表单（ui-setup：S1）
+    {
+        let controller = Arc::clone(&controller);
+        app.on_onboarding_configure(move || {
+            controller.onboarding_configure();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_onboarding_skip(move || {
+            controller.onboarding_skip();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_onboarding_finish(move || {
+            controller.onboarding_finish();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_select_provider(move |id| {
+            controller.settings_select_provider(&id);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_key_edited(move |text| {
+            controller.settings_key_changed(&text);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_model_edited(move |text| {
+            controller.settings_model_changed(&text);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_proxy_edited(move |text| {
+            controller.settings_proxy_changed(&text);
+        });
+    }
 
     refresh(&app, &controller);
     Ok(app)
+}
+
+/// 引导与 AI 配置表单 → 窗口属性（ui-setup：S1）。
+fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
+    use slint::{ModelRc, VecModel};
+    let onboarding = controller.onboarding();
+    app.set_onboarding_visible(onboarding.visible);
+    app.set_onboarding_step(match onboarding.step {
+        OnboardingStep::Welcome => OnboardingStepKind::Welcome,
+        OnboardingStep::Configure => OnboardingStepKind::Configure,
+    });
+    app.set_product_tagline(crate::setup::PRODUCT_TAGLINE.into());
+    app.set_providers(ModelRc::new(VecModel::from(
+        crate::setup::provider_options()
+            .into_iter()
+            .map(|p| ProviderOptionData {
+                id: p.id.into(),
+                label: p.label.into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    let form = controller.ai_form();
+    app.set_selected_provider(form.provider.into());
+    app.set_key_input(form.key_input.into());
+    app.set_model_input(form.model.into());
+    app.set_proxy_input(form.proxy.into());
+    app.set_key_status(controller.key_status().label().into());
+    app.set_settings_feedback(controller.feedback().into());
 }
 
 /// 控制器状态 → 窗口属性（UI 线程）。
 pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
     use slint::{ModelRc, SharedString, VecModel};
     use crate::table::OutputRow;
+    // 引导与配置表单不依赖标签页，先同步
+    refresh_setup(app, controller);
     let Some(tab) = controller.active_tab() else {
         return;
     };

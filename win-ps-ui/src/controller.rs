@@ -9,8 +9,12 @@
 //! 都不静默自动执行；「需确认」及以上分级必须二次确认后才执行。
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
+use crate::setup::{
+    default_provider_id, is_known_provider, AiConfigForm, KeyStatus, OnboardingState,
+    OnboardingStep,
+};
 use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
 use win_ps_core::ai::gateway::{AiGateway, DiagnosisInput, GenerationOutcome};
@@ -19,6 +23,8 @@ use win_ps_core::diagnose::{route_diagnosis, RoutedDiagnosis};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
 use win_ps_core::gate::{CoreEngine, ExecutionRequest};
 use win_ps_core::history::{CommandSource, ExecutionStatus, HistoryEntry};
+use win_ps_core::keystore::ApiKeyStore;
+use win_ps_core::settings::{AppSettings, SettingsStore};
 use win_ps_core::CoreError;
 
 /// 输入模式：Enter 行为由模式决定（S10）。
@@ -218,6 +224,42 @@ impl TabState {
 /// 提示防抖间隔（输入停顿后经此间隔才查询候选，毫秒级且离线可用）。
 const SUGGEST_DEBOUNCE_MS: u64 = 150;
 
+/// AI 网关装配入口（ui-setup）：保存设置后即时重建网关（S2：修改保存后即时
+/// 生效），连通测试按表单值装配网关。
+///
+/// 生产实现（`CoreGatewayBuilder`）直接调核心 `AiGateway::from_settings` /
+/// `from_config`；测试可注入 mock provider（与 `SuggestSource` 同一注入方式）。
+pub trait GatewayBuilder: Send + Sync {
+    /// 按已保存的设置与 key 存储装配网关（保存设置后即时生效）。
+    fn from_saved(
+        &self,
+        settings: &AppSettings,
+        keystore: &ApiKeyStore,
+    ) -> Result<AiGateway, CoreError>;
+    /// 按表单值装配网关（连通测试用，不落盘）。
+    fn from_form(&self, config: &win_ps_core::ai::GatewayConfig) -> Result<AiGateway, CoreError>;
+}
+
+/// 生产网关装配：设置 + DPAPI 加密 key（key 由核心装配，不经界面层）。
+pub struct CoreGatewayBuilder;
+
+impl GatewayBuilder for CoreGatewayBuilder {
+    fn from_saved(
+        &self,
+        settings: &AppSettings,
+        keystore: &ApiKeyStore,
+    ) -> Result<AiGateway, CoreError> {
+        AiGateway::from_settings(settings, keystore)
+    }
+
+    fn from_form(
+        &self,
+        config: &win_ps_core::ai::GatewayConfig,
+    ) -> Result<AiGateway, CoreError> {
+        AiGateway::from_config(config)
+    }
+}
+
 /// 控制器装配配置。
 pub struct ControllerConfig {
     pub engine: Arc<CoreEngine>,
@@ -225,13 +267,23 @@ pub struct ControllerConfig {
     pub runtime: tokio::runtime::Handle,
     /// 智能提示数据源（生产用 CoreSuggestSource，测试可注入 mock）。
     pub suggest_source: Arc<dyn SuggestSource>,
+    /// 设置存储（非 key 设置与「已完成引导」标记统一存储）。
+    pub settings_store: Arc<SettingsStore>,
+    /// AI key 加密存储（DPAPI；界面不保存 key 副本）。
+    pub keystore: Arc<ApiKeyStore>,
+    /// 保存设置/连通测试时的网关装配（生产用核心网关）。
+    pub gateway_builder: Arc<dyn GatewayBuilder>,
 }
 
 /// Rust 控制器：状态归它，UI 只读快照与回调。
 pub struct Controller {
     inner: Arc<Mutex<Inner>>,
     engine: Arc<CoreEngine>,
-    gateway: Arc<AiGateway>,
+    /// 当前 AI 网关：保存设置后整体替换（S2 修改保存后即时生效）。
+    gateway: Arc<RwLock<Arc<AiGateway>>>,
+    gateway_builder: Arc<dyn GatewayBuilder>,
+    settings_store: Arc<SettingsStore>,
+    keystore: Arc<ApiKeyStore>,
     suggest_source: Arc<dyn SuggestSource>,
     runtime: tokio::runtime::Handle,
 }
@@ -253,6 +305,18 @@ struct Inner {
     /// 待确认关闭的标签 id（S7：关闭执行中标签需确认；按稳定 id 存，
     /// 确认时不会因其他标签被关而删错标签）。
     pending_close: Option<u64>,
+    /// 首次启动引导可见（未写「已完成引导」标记，S1）。
+    onboarding_visible: bool,
+    /// 引导步骤（欢迎 / 配置）。
+    onboarding_step: OnboardingStep,
+    /// AI 配置表单（引导配置步骤与设置页共用）。
+    form: AiConfigForm,
+    /// 已保存 key 的脱敏状态（当前表单 provider）。
+    key_status: KeyStatus,
+    /// 最近一次 AI 请求阶段失败回落本地（主界面本地模式标注，S3）。
+    ai_fallback: bool,
+    /// 设置/引导反馈文本（保存结果等）。
+    settings_feedback: String,
     listeners: Vec<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -285,9 +349,99 @@ fn apply<F: FnOnce(&mut Inner)>(inner: &Arc<Mutex<Inner>>, f: F) {
     }
 }
 
+/// 控制器里引导/设置/网关需要跨 tokio 任务共享的句柄。
+struct SetupShared {
+    inner: Arc<Mutex<Inner>>,
+    gateway: Arc<RwLock<Arc<AiGateway>>>,
+    gateway_builder: Arc<dyn GatewayBuilder>,
+    settings_store: Arc<SettingsStore>,
+    keystore: Arc<ApiKeyStore>,
+}
+
+/// 表单初始值：已保存的 provider / 模型名 / 代理；key 输入框不预填（界面不
+/// 保留 key 副本，已保存的 key 只经核心加密存储读取）。
+fn form_from_settings(settings: &AppSettings) -> AiConfigForm {
+    AiConfigForm {
+        provider: settings
+            .provider
+            .clone()
+            .filter(|p| !p.trim().is_empty())
+            .unwrap_or_else(default_provider_id),
+        key_input: String::new(),
+        model: settings.model.clone().unwrap_or_default(),
+        proxy: settings.proxy.clone().unwrap_or_default(),
+    }
+}
+
+/// 已保存 key 的脉敏状态：key 存储里属于该 provider 的 key 才有效。
+fn key_status_of(keystore: &ApiKeyStore, provider: &str) -> KeyStatus {
+    match keystore.load() {
+        Ok(Some(stored)) if !provider.is_empty() && stored.provider == provider => {
+            KeyStatus::Configured
+        }
+        _ => KeyStatus::NotConfigured,
+    }
+}
+
+/// 保存表单（S2）：非 key 设置写设置文件（明文 JSON），key 输入非空时经
+/// DPAPI 加密保存；保存后按新设置重建网关（修改保存后即时生效）；
+/// key 输入框立即清空（输入后立即交核心加密保存，界面不保存副本）。
+fn save_form_shared(shared: &SetupShared, mark_onboarded: bool) -> std::result::Result<(), String> {
+    let form = shared
+        .inner
+        .lock()
+        .expect("controller lock")
+        .form
+        .clone();
+    let mut settings = shared.settings_store.load().unwrap_or_default();
+    settings.provider = (!form.provider.trim().is_empty()).then(|| form.provider.trim().to_string());
+    settings.model = (!form.model.trim().is_empty()).then(|| form.model.trim().to_string());
+    settings.proxy = (!form.proxy.trim().is_empty()).then(|| form.proxy.trim().to_string());
+    if mark_onboarded {
+        settings.onboarded = true;
+    }
+    shared
+        .settings_store
+        .save(&settings)
+        .map_err(|e| format!("设置保存失败：{e}"))?;
+    if !form.key_input.is_empty() {
+        shared
+            .keystore
+            .save(&form.provider, &form.key_input)
+            .map_err(|e| format!("key 加密保存失败：{e}"))?;
+    }
+    // 修改保存后即时生效：按新设置与 key 重建网关
+    let gateway = shared
+        .gateway_builder
+        .from_saved(&settings, &shared.keystore)
+        .map_err(|e| format!("AI 网关装配失败：{e}"))?;
+    let configured = gateway.is_configured();
+    *shared.gateway.write().expect("gateway lock") = Arc::new(gateway);
+    let key_status = key_status_of(&shared.keystore, &form.provider);
+    apply(&shared.inner, |g| {
+        g.form.key_input.clear();
+        g.key_status = key_status;
+        if mark_onboarded {
+            g.onboarding_visible = false;
+            g.onboarding_step = OnboardingStep::Welcome;
+        }
+        if configured {
+            // 配置已更新且可用：清掉“回落本地”的降级标注（S3）
+            g.ai_fallback = false;
+        }
+    });
+    Ok(())
+}
+
 impl Controller {
     /// 构造（不建标签；生产入口随后调 `new_tab`）。
+    ///
+    /// 引导可见性取自设置存储的「已完成引导」标记：首次启动（无标记）显示
+    /// 全屏引导遮罩，跳过或完成后不再出现（S1）。
     pub fn new(config: ControllerConfig) -> Self {
+        let settings = config.settings_store.load().unwrap_or_default();
+        let form = form_from_settings(&settings);
+        let key_status = key_status_of(&config.keystore, &form.provider);
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 tabs: Vec::new(),
@@ -300,13 +454,27 @@ impl Controller {
                 executor_seq: 0,
                 suggest_seq: 0,
                 pending_close: None,
+                onboarding_visible: !settings.onboarded,
+                onboarding_step: OnboardingStep::Welcome,
+                form,
+                key_status,
+                ai_fallback: false,
+                settings_feedback: String::new(),
                 listeners: Vec::new(),
             })),
             engine: config.engine,
-            gateway: config.gateway,
+            gateway: Arc::new(RwLock::new(config.gateway)),
+            gateway_builder: config.gateway_builder,
+            settings_store: config.settings_store,
+            keystore: config.keystore,
             suggest_source: config.suggest_source,
             runtime: config.runtime,
         }
+    }
+
+    /// 当前 AI 网关（保存设置后整体替换，S2）。
+    fn gateway(&self) -> Arc<AiGateway> {
+        self.gateway.read().expect("gateway lock").clone()
     }
 
     /// 注册状态变更监听（在锁外调用；生产绑定层转发到 UI 线程刷新）。
@@ -339,6 +507,118 @@ impl Controller {
 
     pub fn set_input_text(&self, text: impl Into<String>) {
         apply(&self.inner, |g| g.input_text = text.into());
+    }
+
+    // ---------- 首次启动引导与 AI 配置表单（ui-setup：S1） ----------
+
+    /// 引导状态快照：首次启动（未写「已完成引导」标记）显示全屏引导遮罩。
+    pub fn onboarding(&self) -> OnboardingState {
+        let g = self.inner.lock().expect("controller lock");
+        OnboardingState {
+            visible: g.onboarding_visible,
+            step: g.onboarding_step,
+        }
+    }
+
+    /// 引导「配置 AI」：进入配置步骤（provider、key、模型名、代理、测试连接）。
+    pub fn onboarding_configure(&self) {
+        apply(&self.inner, |g| {
+            if g.onboarding_visible {
+                g.onboarding_step = OnboardingStep::Configure;
+            }
+        });
+    }
+
+    /// 引导「先不配置，直接使用」：写「已完成引导」标记并进入主界面（本地模式，S1）。
+    /// 标记与设置同存储（核心 `AppSettings.onboarded`），再次启动不再出现引导。
+    pub fn onboarding_skip(&self) {
+        let mut settings = self.settings_store.load().unwrap_or_default();
+        settings.onboarded = true;
+        let _ = self.settings_store.save(&settings);
+        apply(&self.inner, |g| {
+            g.onboarding_visible = false;
+            g.onboarding_step = OnboardingStep::Welcome;
+            g.settings_feedback.clear();
+        });
+    }
+
+    /// 引导配置页「保存并进入」：保存表单（key 加密保存、其余写设置文件）并写
+    /// 「已完成引导」标记（测试不通过也不阻塞保存，proposal 关键分支）。
+    pub fn onboarding_finish(&self) {
+        match self.save_form(true) {
+            Ok(()) => apply(&self.inner, |g| {
+                g.onboarding_visible = false;
+                g.onboarding_step = OnboardingStep::Welcome;
+            }),
+            Err(e) => apply(&self.inner, |g| g.settings_feedback = format!("保存失败：{e}")),
+        }
+    }
+
+    /// AI 配置表单快照（绑定层与测试用）。
+    pub fn ai_form(&self) -> AiConfigForm {
+        self.inner.lock().expect("controller lock").form.clone()
+    }
+
+    /// 已保存 key 的脱敏状态（当前表单 provider）。
+    pub fn key_status(&self) -> KeyStatus {
+        self.inner.lock().expect("controller lock").key_status
+    }
+
+    /// 设置/引导反馈文本（保存结果等）。
+    pub fn feedback(&self) -> String {
+        self.inner.lock().expect("controller lock").settings_feedback.clone()
+    }
+
+    /// 选择 provider 预设（只改表单，点保存才落盘）。
+    pub fn settings_select_provider(&self, provider_id: &str) {
+        if !is_known_provider(provider_id) {
+            return;
+        }
+        let key_status = key_status_of(&self.keystore, provider_id);
+        apply(&self.inner, |g| {
+            g.form.provider = provider_id.to_string();
+            g.key_status = key_status;
+        });
+    }
+
+    /// key 输入框内容变化（掩码输入；保存后立即清空，界面不保留副本）。
+    pub fn settings_key_changed(&self, text: &str) {
+        apply(&self.inner, |g| g.form.key_input = text.to_string());
+    }
+
+    /// 模型名变化（空 = 用 provider 预设默认模型）。
+    pub fn settings_model_changed(&self, text: &str) {
+        apply(&self.inner, |g| g.form.model = text.to_string());
+    }
+
+    /// 代理地址变化（空 = 直连）。
+    pub fn settings_proxy_changed(&self, text: &str) {
+        apply(&self.inner, |g| g.form.proxy = text.to_string());
+    }
+
+    /// 主界面本地模式标注（S3）：未配置可用 key，或最近一次 AI 请求阶段失败
+    /// 回落本地（未配 key、断网、认证失败、配额不足、超时、服务端错误）。
+    pub fn local_mode(&self) -> bool {
+        let configured = self.gateway().is_configured();
+        let fallback = self.inner.lock().expect("controller lock").ai_fallback;
+        !configured || fallback
+    }
+
+    /// 表单 → 设置存储（非 key 设置）与 key 加密保存（S2）；`mark_onboarded`
+    /// 为真时同时写「已完成引导」标记（引导配置页）。保存后即时重建网关。
+    fn save_form(&self, mark_onboarded: bool) -> std::result::Result<(), String> {
+        save_form_shared(&self.setup_shared(), mark_onboarded)
+    }
+
+    /// 跨 tokio 任务共享的引导/设置/网关句柄（保存表单与连通测试回调用）。
+    fn setup_shared(&self) -> SetupShared {
+        SetupShared {
+            inner: Arc::clone(&self.inner),
+            gateway: Arc::clone(&self.gateway),
+            gateway_builder: Arc::clone(&self.gateway_builder),
+            settings_store: Arc::clone(&self.settings_store),
+            keystore: Arc::clone(&self.keystore),
+        }
     }
 
     // ---------- 智能提示（任务 3.1，S3） ----------
@@ -615,7 +895,7 @@ impl Controller {
             Some(id) => id,
             None => return,
         };
-        let gateway = Arc::clone(&self.gateway);
+        let gateway = self.gateway();
         let inner = Arc::clone(&self.inner);
         self.runtime.spawn(async move {
             // 生成中：流式进度指示（任务 2.1「流式生成状态」）
@@ -626,7 +906,16 @@ impl Controller {
                 }
             });
             let outcome = gateway.generate_command(&request_text).await;
+            // 降级回落标注：AI 成功可用 → 清掉；请求阶段失败回落本地 → 标注（S3）
+            let fallback_flag = match &outcome {
+                Ok(GenerationOutcome::Ai(_)) => Some(false),
+                Ok(GenerationOutcome::Local(_)) => Some(true),
+                _ => None,
+            };
             apply(&inner, |g| {
+                if let Some(flag) = fallback_flag {
+                    g.ai_fallback = flag;
+                }
                 let id = g.next_card_id;
                 g.next_card_id += 1;
                 let Some(tab) = g.tab_mut(tab_id) else {
@@ -764,7 +1053,7 @@ impl Controller {
         };
         let inner = Arc::clone(&self.inner);
         let engine = Arc::clone(&self.engine);
-        let gateway = Arc::clone(&self.gateway);
+        let gateway = self.gateway();
         let req = ExecutionRequest {
             session_id,
             command: command.to_string(),
@@ -932,7 +1221,7 @@ impl Controller {
         let Some(input) = input else {
             return;
         };
-        let gateway = Arc::clone(&self.gateway);
+        let gateway = self.gateway();
         let inner = Arc::clone(&self.inner);
         self.runtime.spawn(async move {
             diagnose(gateway, inner, tab_id, input).await;
@@ -1068,8 +1357,9 @@ async fn diagnose(
     tab_id: u64,
     input: DiagnosisInput,
 ) {
-    let view = match route_diagnosis(&gateway, &input).await {
-        RoutedDiagnosis::Local(local) => DiagnosisView {
+    let (view, ai_fallback) = match route_diagnosis(&gateway, &input).await {
+        RoutedDiagnosis::Local(local) => (
+            DiagnosisView {
             cause: local.summary,
             suggestion: match &local.similar_command {
                 Some(sim) => format!("{} 建议改用：{}", local.suggestion, sim),
@@ -1087,7 +1377,11 @@ async fn diagnose(
                 })
                 .unwrap_or_default(),
         },
-        RoutedDiagnosis::Ai(ai) => DiagnosisView {
+            None,
+        ),
+        // AI 诊断兜底成功：AI 可用，清掉降级回落标注（S3）
+        RoutedDiagnosis::Ai(ai) => (
+            DiagnosisView {
             cause: ai.cause,
             suggestion: String::new(),
             unavailable: false,
@@ -1101,16 +1395,23 @@ async fn diagnose(
                 })
                 .collect(),
         },
-        RoutedDiagnosis::Unavailable { reason } => DiagnosisView {
+            Some(false),
+        ),
+        // 诊断场景的 AI 兜底失败同样标注本地模式（proposal：降级状态提示）
+        RoutedDiagnosis::Unavailable { reason } => (
+            DiagnosisView {
             cause: "AI 诊断不可用".into(),
             suggestion: reason,
             unavailable: true,
             interrupted: false,
             fixes: Vec::new(),
         },
+            Some(true),
+        ),
         // 流式中断不是「AI 诊断不可用」（P1-10）：保留已收内容，走重试入口
         //（同命令卡片断流口径），不显示不可用提示
-        RoutedDiagnosis::Interrupted { partial } => DiagnosisView {
+        RoutedDiagnosis::Interrupted { partial } => (
+            DiagnosisView {
             cause: "AI 诊断流式中断".into(),
             suggestion: if partial.is_empty() {
                 "已中断，可重试。".into()
@@ -1121,8 +1422,13 @@ async fn diagnose(
             interrupted: true,
             fixes: Vec::new(),
         },
+            None,
+        ),
     };
     apply(&inner, |g| {
+        if let Some(flag) = ai_fallback {
+            g.ai_fallback = flag;
+        }
         if let Some(tab) = g.tab_mut(tab_id) {
             tab.diagnosis = Some(view);
         }

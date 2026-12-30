@@ -78,6 +78,18 @@ export struct TabData {
     active: bool,
 }
 
+// 设置/引导：provider 预设选项（来自核心预设列表）
+export struct ProviderOptionData {
+    id: string,
+    label: string,
+}
+
+// 引导步骤（S1）
+export enum OnboardingStepKind {
+    welcome,
+    configure,
+}
+
 // ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
 
 export component AppWindow inherits Window {
@@ -129,8 +141,30 @@ export component AppWindow inherits Window {
     callback new-tab();
     callback close-tab(int);
     callback confirm-close(bool);
+    callback onboarding-configure();
+    callback onboarding-skip();
+    callback onboarding-finish();
+    callback settings-select-provider(string);
+    callback settings-key-edited(string);
+    callback settings-model-edited(string);
+    callback settings-proxy-edited(string);
 
     in property <string> generating-hint;
+
+    // ===== 首次启动引导与 AI 配置表单（ui-setup：S1） =====
+    in property <bool> onboarding-visible;
+    in property <OnboardingStepKind> onboarding-step;
+    in property <string> product-tagline;
+    in property <[ProviderOptionData]> providers;
+    in property <string> selected-provider;
+    // key 输入框（掩码显示；保存后清空，界面不保留副本）
+    in-out property <string> key-input;
+    in-out property <string> model-input;
+    in-out property <string> proxy-input;
+    // 已保存 key 的脱敏状态（已配置 / 未配置）
+    in property <string> key-status;
+    // 保存/校验反馈文本
+    in property <string> settings-feedback;
 
     VerticalLayout {
         // 标签栏（S6/S7：多标签会话；关闭执行中标签需确认）
@@ -638,6 +672,136 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Button { text: "中止并关闭"; clicked => { root.confirm-close(true); } }
                     Button { text: "取消"; clicked => { root.confirm-close(false); } }
+                }
+            }
+        }
+    }
+
+    // 首次启动引导：全屏遮罩状态（S1；非独立窗口）
+    if root.onboarding-visible: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #00000099;
+        onboarding-mask := Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 560px;
+            height: 380px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text {
+                    text: "欢迎使用 WinShellPilot";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: root.product-tagline;
+                    font-size: 13px;
+                    color: #374151;
+                    wrap: word-wrap;
+                }
+                if root.onboarding-step == OnboardingStepKind.welcome: VerticalLayout {
+                    spacing: 12px;
+                    onboarding-skip-hint := Text {
+                        text: "首次使用可以先配置 AI（填入自己的 API key，加密保存在本机）；也可以先跳过，以本地模式直接使用，之后随时可在设置里配置。";
+                        font-size: 12px;
+                        color: #6b7280;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        onboarding-configure-button := Button {
+                            text: "配置 AI";
+                            clicked => { root.onboarding-configure(); }
+                        }
+                        onboarding-skip-button := Button {
+                            text: "先不配置，直接使用";
+                            clicked => { root.onboarding-skip(); }
+                        }
+                    }
+                }
+                if root.onboarding-step == OnboardingStepKind.configure: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: "服务商";
+                            font-size: 12px;
+                            color: #555;
+                            vertical-alignment: center;
+                        }
+                        for p in root.providers: Button {
+                            text: p.label;
+                            clicked => { root.settings-select-provider(p.id); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "API Key";
+                            font-size: 12px;
+                            color: #555;
+                            vertical-alignment: center;
+                        }
+                        onboarding-key-input := LineEdit {
+                            input-type: InputType.password;
+                            placeholder-text: "输入 API key（加密保存在本机）";
+                            text <=> root.key-input;
+                            edited(text) => { root.settings-key-edited(text); }
+                        }
+                    }
+                    Text {
+                        text: "key 状态：" + root.key-status;
+                        font-size: 11px;
+                        color: #6b7280;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "模型名";
+                            font-size: 12px;
+                            color: #555;
+                            vertical-alignment: center;
+                        }
+                        onboarding-model-input := LineEdit {
+                            placeholder-text: "可选；留空用预设默认模型";
+                            text <=> root.model-input;
+                            edited(text) => { root.settings-model-edited(text); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "代理地址";
+                            font-size: 12px;
+                            color: #555;
+                            vertical-alignment: center;
+                        }
+                        onboarding-proxy-input := LineEdit {
+                            placeholder-text: "可选；如 http://127.0.0.1:7890";
+                            text <=> root.proxy-input;
+                            edited(text) => { root.settings-proxy-edited(text); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        onboarding-finish-button := Button {
+                            text: "保存并进入";
+                            clicked => { root.onboarding-finish(); }
+                        }
+                    }
+                    Text {
+                        visible: root.settings-feedback != "";
+                        text: root.settings-feedback;
+                        font-size: 11px;
+                        color: #b91c1c;
+                    }
                 }
             }
         }
