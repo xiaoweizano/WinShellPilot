@@ -1,0 +1,12 @@
+[package]
+name = "win-ps-core"
+version.workspace = true
+edition.workspace = true
+description = "增强壳执行内核：PowerShell 执行、会话状态、编码适配、安全闸门、历史存储"
+
+[dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+encoding_rs = { workspace = true }
+rusqlite = { workspace = true }
