@@ -81,6 +81,7 @@ export component AppWindow inherits Window {
     callback input-edited(string);
     callback suggestion-select(int);
     callback execute-fix(int);
+    callback retry-generation();
 
     in property <string> generating-hint;
 
@@ -155,6 +156,15 @@ export component AppWindow inherits Window {
                                         font-size: 11px;
                                         color: #92400e;
                                         wrap: word-wrap;
+                                    }
+                                    // 断流重试入口（S5）：移除旧卡片、用原始需求重发
+                                    HorizontalLayout {
+                                        visible: card.partial != "";
+                                        alignment: start;
+                                        Button {
+                                            text: "重试";
+                                            clicked => { root.retry-generation(); }
+                                        }
                                     }
                                     // 逐段中文解释
                                     for seg in card.segments: HorizontalLayout {

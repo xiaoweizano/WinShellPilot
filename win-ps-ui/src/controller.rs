@@ -540,6 +540,26 @@ impl Controller {
         });
     }
 
+    /// 重试 AI 生成（S5）：移除断流卡片（已收内容仅在旧卡片），用原始
+    /// 需求重新发起生成；不新增重复录入。
+    pub fn retry_generation(&self) {
+        let request = {
+            let mut g = self.inner.lock().expect("controller lock");
+            let active = g.active;
+            let tab = match g.tabs.get_mut(active) {
+                Some(t) => t,
+                None => return,
+            };
+            // 移除断流卡片（重试后旧内容不再展示，避免重复录入）
+            tab.cards
+                .retain(|card| card.status != CardStatus::Interrupted);
+            tab.last_ai_request.clone()
+        };
+        if let Some(request) = request {
+            self.submit_ai_request(&request);
+        }
+    }
+
     // ---------- 输入提交（Enter 行为由模式决定，S10） ----------
 
     /// 输入区回车提交：AI 模式交给 AI 生成命令卡片；命令模式经安全闸门

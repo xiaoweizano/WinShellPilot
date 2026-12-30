@@ -122,6 +122,12 @@ fn main() {
     }
     {
         let controller = Arc::clone(&controller);
+        app.on_retry_generation(move || {
+            controller.retry_generation();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
         app.on_execute_card(move |card_id| {
             controller.execute_card(card_id as u64);
         });

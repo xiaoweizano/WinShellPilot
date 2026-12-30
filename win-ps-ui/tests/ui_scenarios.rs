@@ -348,6 +348,57 @@ async fn s11_unavailable_diagnosis_shows_hint() {
     assert!(diagnosis.fixes.is_empty(), "不可用时无修复命令");
 }
 
+/// S5 THEN：AI 生成中断时保留已收内容（断流卡片）；点重试移除旧卡片、
+/// 用原始需求重新生成（不重复录入）。
+#[tokio::test]
+async fn s5_interruption_keeps_partial_and_retry_regenerates() {
+    let (controller, _mock) = make_controller(vec![
+        Err(AiError::StreamInterrupted {
+            partial: "netstat -ano | find".into(),
+            message: "流式生成中断".into(),
+        }),
+        Ok(vec![GOOD_JSON.to_string()]),
+    ]);
+
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| t.cards.iter().any(|c| c.status == CardStatus::Interrupted))
+            .unwrap_or(false)
+    })
+    .await;
+
+    let card = controller
+        .active_tab()
+        .unwrap()
+        .cards
+        .iter()
+        .find(|c| c.status == CardStatus::Interrupted)
+        .cloned()
+        .expect("断流应出现中断卡片");
+    assert_eq!(card.partial, "netstat -ano | find", "已收内容应保留");
+    assert!(card.command.is_empty());
+
+    // 重试：旧断流卡片移除，原始需求重新生成成功
+    controller.retry_generation();
+    wait_for(Duration::from_secs(10), || {
+        controller.active_tab().map(|t| {
+            t.cards.iter().any(|c| c.status == CardStatus::Ready)
+                && t.cards.iter().all(|c| c.status != CardStatus::Interrupted)
+        }).unwrap_or(false)
+    })
+    .await;
+    let cards = controller.active_tab().unwrap().cards.clone();
+    assert_eq!(
+        cards.len(),
+        1,
+        "旧断流卡片应被移除（不重复录入）：{cards:?}"
+    );
+    assert_eq!(cards[0].command, "netstat -ano | findstr :80");
+    assert!(cards[0].partial.is_empty());
+}
+
 /// S10 THEN：模式切换决定 Enter 行为——「AI 需求」模式回车进入 AI 生成命令
 /// 卡片；切到「命令」模式回车同一输入经安全闸门直接执行。
 #[tokio::test]
