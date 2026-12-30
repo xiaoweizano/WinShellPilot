@@ -7,6 +7,12 @@ export struct SegmentData {
     explanation: string,
 }
 
+export enum DiagnosisKind {
+    normal,
+    unavailable,
+    interrupted,
+}
+
 export enum ModeKind {
     ai,
     command,
@@ -100,7 +106,7 @@ export component AppWindow inherits Window {
     in property <bool> suggestions-visible;
     in property <string> diagnosis-cause;
     in property <string> diagnosis-suggestion;
-    in property <bool> diagnosis-unavailable;
+    in property <DiagnosisKind> diagnosis-kind;
     in property <bool> diagnosis-visible;
     in property <[FixData]> diagnosis-fixes;
     in property <[TabData]> tabs;
@@ -118,6 +124,7 @@ export component AppWindow inherits Window {
     callback suggestion-select(int);
     callback execute-fix(int);
     callback retry-generation();
+    callback retry-diagnosis();
     callback select-tab(int);
     callback new-tab();
     callback close-tab(int);
@@ -301,10 +308,10 @@ export component AppWindow inherits Window {
                                 padding: 8px;
                                 spacing: 4px;
                                 Text {
-                                    text: root.diagnosis-unavailable ? "AI 诊断不可用（可在设置中检查 API 配置）" : "失败原因";
+                                    text: root.diagnosis-kind == DiagnosisKind.unavailable ? "AI 诊断不可用（可在设置中检查 API 配置）" : (root.diagnosis-kind == DiagnosisKind.interrupted ? "AI 诊断流式中断" : "失败原因");
                                     font-size: 11px;
                                     font-weight: 700;
-                                    color: root.diagnosis-unavailable ? #92400e : #b91c1c;
+                                    color: root.diagnosis-kind == DiagnosisKind.unavailable ? #92400e : #b91c1c;
                                 }
                                 Text {
                                     text: root.diagnosis-cause;
@@ -318,6 +325,15 @@ export component AppWindow inherits Window {
                                     font-size: 11px;
                                     color: #6b7280;
                                     wrap: word-wrap;
+                                }
+                                // 诊断流式中断的重试入口（P1-10：同命令卡片断流口径）
+                                HorizontalLayout {
+                                    visible: root.diagnosis-kind == DiagnosisKind.interrupted;
+                                    alignment: start;
+                                    diagnosis-retry-button := Button {
+                                        text: "重试";
+                                        clicked => { root.retry-diagnosis(); }
+                                    }
                                 }
                                 // 修复命令待确认卡片：不自动执行，点击后同走闸门
                                 for fix[i] in diagnosis-fixes: HorizontalLayout {

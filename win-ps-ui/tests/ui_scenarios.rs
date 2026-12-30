@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use common::{
     make_controller, make_controller_with_suggest, wait_cards, wait_diagnosis, wait_for,
-    wait_pending, wait_phase, wait_suggestions, GOOD_JSON,
+    wait_pending, wait_phase, wait_suggestions, GOOD_DIAGNOSE_JSON, GOOD_JSON,
 };
 use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::history::CommandSource;
@@ -201,9 +201,6 @@ async fn s3_core_source_signature_candidates() {
     assert!(!hit.detail.is_empty(), "签名候选须带参数提示：{hit:?}");
 }
 
-/// AI 诊断 JSON 响应（与 core parse_ai_diagnosis 同形）。
-const GOOD_DIAGNOSE_JSON: &str = r#"{"cause":"命令以退出码 7 结束，表示执行失败。","fix_commands":[{"command":"Write-Output 'fix applied'","explanation":"验证修复命令执行"}]}"#;
-
 /// S4 THEN：命令执行失败后自动显示诊断卡片（失败原因 + 修复命令），
 /// 修复命令以待确认卡片呈现、不自动执行，点击后同走闸门执行。
 #[tokio::test]
@@ -270,6 +267,52 @@ async fn s11_unavailable_diagnosis_shows_hint() {
     );
     assert!(diagnosis.cause.contains("AI 诊断不可用"));
     assert!(diagnosis.fixes.is_empty(), "不可用时无修复命令");
+}
+
+/// S11 补充（P1-10）：诊断流式中断不是「AI 诊断不可用」——保留已收内容并
+/// 提供重试入口（同命令卡片断流口径）；重试按上次诊断输入重走诊断路由。
+#[tokio::test]
+async fn s11_interrupted_diagnosis_keeps_partial_and_retry() {
+    let (controller, _mock) = make_controller(vec![
+        Err(AiError::StreamInterrupted {
+            partial: "命令以退出码 7 结束，可能是".into(),
+            message: "诊断流式中断".into(),
+        }),
+        Ok(vec![GOOD_DIAGNOSE_JSON.to_string()]),
+    ]);
+
+    // exit 不在安全白名单（fail-safe 需确认），已确认执行以触发失败路径
+    controller.execute_command("exit 7", CommandSource::User, true, None);
+    let diagnosis = wait_diagnosis(&controller).await;
+    assert!(
+        !diagnosis.unavailable,
+        "流式中断不是「AI 诊断不可用」：{diagnosis:?}"
+    );
+    assert!(diagnosis.interrupted, "流式中断应标记 interrupted：{diagnosis:?}");
+    assert!(
+        diagnosis.suggestion.contains("命令以退出码 7 结束，可能是"),
+        "应保留已收到的部分内容：{}",
+        diagnosis.suggestion
+    );
+    assert!(diagnosis.cause.contains("中断"), "原因文案应说明中断：{}", diagnosis.cause);
+
+    // 重试：按上次诊断输入重走诊断路由，得到完整诊断与修复命令
+    controller.retry_diagnosis();
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .active_tab()
+            .and_then(|t| t.diagnosis)
+            .map(|d| !d.interrupted)
+            .unwrap_or(false)
+    })
+    .await;
+    let diagnosis = controller.active_tab().unwrap().diagnosis.unwrap();
+    assert!(!diagnosis.unavailable, "重试成功后不再是不可用：{diagnosis:?}");
+    assert!(
+        !diagnosis.fixes.is_empty(),
+        "重试成功后应出修复命令：{diagnosis:?}"
+    );
+    assert_eq!(diagnosis.fixes[0].command, "Write-Output 'fix applied'");
 }
 
 /// S5 THEN：AI 生成中断时保留已收内容（断流卡片）；点重试移除旧卡片、

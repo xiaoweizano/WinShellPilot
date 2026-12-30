@@ -247,3 +247,65 @@ async fn ui_finished_output_is_rendered_once() {
         "完成后输出区只渲染一份（不重复渲染原始输出行）"
     );
 }
+
+/// P1-10：诊断流式中断不是「AI 诊断不可用」——界面显示中断标题（不是不可用
+/// 提示），保留已收内容，并提供「重试」入口；点重试后重新走诊断得到完整诊断。
+#[tokio::test]
+async fn ui_interrupted_diagnosis_shows_retry_entry() {
+    use win_ps_core::ai::AiError;
+    use win_ps_core::history::CommandSource;
+    use win_ps_ui::app::DiagnosisKind;
+
+    let (controller, _mock) = common::make_controller(vec![
+        Err(AiError::StreamInterrupted {
+            partial: "命令以退出码 7 结束，可能是".into(),
+            message: "诊断流式中断".into(),
+        }),
+        Ok(vec![common::GOOD_DIAGNOSE_JSON.to_string()]),
+    ]);
+    let app = build(&controller);
+    controller.execute_command("exit 7", CommandSource::User, true, None);
+    let diagnosis = common::wait_diagnosis(&controller).await;
+    assert!(diagnosis.interrupted);
+    win_ps_ui::app::refresh(&app, &controller);
+
+    // 界面诊断种类是「流式中断」，不是「AI 诊断不可用」
+    assert_eq!(
+        app.get_diagnosis_kind(),
+        DiagnosisKind::Interrupted,
+        "诊断流式中断不应呈现为 AI 诊断不可用"
+    );
+    assert!(
+        app.get_diagnosis_suggestion().contains("命令以退出码 7 结束，可能是"),
+        "应保留已收的部分内容：{:?}",
+        app.get_diagnosis_suggestion()
+    );
+
+    // 中断时诊断区有「重试」入口（元素在界面树里可见）
+    let retry = ElementHandle::find_by_element_id(&app, "AppWindow::diagnosis-retry-button")
+        .next()
+        .expect("诊断流式中断应有「重试」入口");
+    assert!(
+        retry.accessible_label().is_some_and(|label| label == "重试"),
+        "重试入口应是「重试」按钮"
+    );
+    retry.mock_single_click(PointerEventButton::Left);
+
+    // 重试后得到完整诊断：不再是中断，界面显示正常诊断（重试入口收起）
+    common::wait_for(std::time::Duration::from_secs(30), || {
+        controller
+            .active_tab()
+            .and_then(|t| t.diagnosis)
+            .map(|d| !d.interrupted)
+            .unwrap_or(false)
+    })
+    .await;
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(app.get_diagnosis_kind(), DiagnosisKind::Normal);
+    assert!(
+        ElementHandle::find_by_element_id(&app, "AppWindow::diagnosis-retry-button")
+            .next()
+            .is_none(),
+        "重试成功后重试入口应收起"
+    );
+}

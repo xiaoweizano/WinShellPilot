@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::controller::{risk_label, CardStatus, Controller, InputMode};
+use crate::controller::{risk_label, CardStatus, Controller, DiagnosisView, InputMode};
 
 slint::include_modules!();
 
@@ -76,6 +76,12 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
         let controller = Arc::clone(&controller);
         app.on_retry_generation(move || {
             controller.retry_generation();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_retry_diagnosis(move || {
+            controller.retry_diagnosis();
         });
     }
     {
@@ -236,7 +242,7 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
             app.set_diagnosis_visible(true);
             app.set_diagnosis_cause(diagnosis.cause.clone().into());
             app.set_diagnosis_suggestion(diagnosis.suggestion.clone().into());
-            app.set_diagnosis_unavailable(diagnosis.unavailable);
+            app.set_diagnosis_kind(diagnosis_kind(diagnosis));
             app.set_diagnosis_fixes(ModelRc::new(VecModel::from(
                 diagnosis
                     .fixes
@@ -252,7 +258,7 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
             app.set_diagnosis_visible(false);
             app.set_diagnosis_cause("".into());
             app.set_diagnosis_suggestion("".into());
-            app.set_diagnosis_unavailable(false);
+            app.set_diagnosis_kind(DiagnosisKind::Normal);
             app.set_diagnosis_fixes(ModelRc::default());
         }
     }
@@ -324,5 +330,16 @@ fn card_status_kind(status: CardStatus) -> CardStatusKind {
         CardStatus::Failed => CardStatusKind::Failed,
         CardStatus::Aborted => CardStatusKind::Aborted,
         CardStatus::Interrupted => CardStatusKind::Interrupted,
+    }
+}
+
+/// 诊断视图 → Slint 导出枚举（界面按枚举决定标题与重试入口，不靠文案对齐）。
+fn diagnosis_kind(view: &DiagnosisView) -> DiagnosisKind {
+    if view.unavailable {
+        DiagnosisKind::Unavailable
+    } else if view.interrupted {
+        DiagnosisKind::Interrupted
+    } else {
+        DiagnosisKind::Normal
     }
 }

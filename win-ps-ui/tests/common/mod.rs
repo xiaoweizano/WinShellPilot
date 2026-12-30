@@ -19,6 +19,9 @@ use win_ps_ui::{
 /// 合法的结构化生成输出（与 core 测试同形）。
 pub const GOOD_JSON: &str = r#"{"command":"netstat -ano | findstr :80","explanations":[{"part":"netstat -ano","explanation":"列出所有连接与监听端口及对应 PID"},{"part":"|","explanation":"把前一段输出传给后一段处理"},{"part":"findstr :80","explanation":"筛选包含 :80 的行，即 80 端口相关连接"}],"risk_tags":["安全"]}"#;
 
+/// AI 诊断 JSON 响应（与 core parse_ai_diagnosis 同形）。
+pub const GOOD_DIAGNOSE_JSON: &str = r#"{"cause":"命令以退出码 7 结束，表示执行失败。","fix_commands":[{"command":"Write-Output 'fix applied'","explanation":"验证修复命令执行"}]}"#;
+
 /// 脚本化 mock provider：按脚本逐次返回（增量序列或错误），并记录每次收到的
 /// 消息；成功响应把增量逐段交给 `on_delta`（与真实 provider 流式行为一致）。
 pub struct MockProvider {

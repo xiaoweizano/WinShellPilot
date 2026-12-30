@@ -153,7 +153,7 @@ pub struct FixSuggestion {
 }
 
 /// 失败诊断视图（S4/S11）：本地规则秒级优先；AI 兑底失败显示
-/// 「AI 诊断不可用」提示（不出空卡片）；流式中断保留已收内容待重试。
+/// 「AI 诊断不可用」提示（不出空卡片）；流式中断保留已收内容并走重试入口（P1-10）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiagnosisView {
     /// 中文原因（不可用时为提示语）。
@@ -162,6 +162,8 @@ pub struct DiagnosisView {
     pub suggestion: String,
     /// AI 诊断不可用标记（显示「AI 诊断不可用」与设置入口提示）。
     pub unavailable: bool,
+    /// AI 诊断流式中断标记（保留已收内容，显示「重试」入口；不是不可用，P1-10）。
+    pub interrupted: bool,
     /// 修复命令建议（待确认卡片）。
     pub fixes: Vec<FixSuggestion>,
 }
@@ -196,6 +198,9 @@ pub struct TabState {
     pub suggestion_index: usize,
     /// 失败诊断（S4/S11：执行失败后填充；新执行开始时清空）。
     pub diagnosis: Option<DiagnosisView>,
+    /// 最近一次失败诊断的输入（命令、退出码、报错文本）：诊断流式中断后的
+    /// 「重试」入口复用它重走诊断路由（P1-10）。
+    pub last_diagnosis_input: Option<DiagnosisInput>,
 }
 
 impl TabState {
@@ -490,6 +495,7 @@ impl Controller {
                 suggestions: Vec::new(),
                 suggestion_index: 0,
                 diagnosis: None,
+                last_diagnosis_input: None,
             });
             g.active = g.tabs.len() - 1;
             // 切到新标签：之前挂起的关闭确认请求不再有效
@@ -911,6 +917,27 @@ impl Controller {
             self.execute_command(&command, CommandSource::Ai, false, None);
         }
     }
+
+    /// 重试失败诊断（P1-10）：诊断流式中断保留已收内容与重试入口，重试按
+    /// 上次诊断输入（命令、退出码、报错文本）重新走诊断路由（本地优先，
+    /// AI 兑底），完成后替换当前诊断视图。
+    pub fn retry_diagnosis(&self) {
+        let (tab_id, input) = {
+            let g = self.inner.lock().expect("controller lock");
+            match g.tabs.get(g.active) {
+                Some(tab) => (tab.id, tab.last_diagnosis_input.clone()),
+                None => return,
+            }
+        };
+        let Some(input) = input else {
+            return;
+        };
+        let gateway = Arc::clone(&self.gateway);
+        let inner = Arc::clone(&self.inner);
+        self.runtime.spawn(async move {
+            diagnose(gateway, inner, tab_id, input).await;
+        });
+    }
 }
 
 // ---------- 状态落定（在 tokio 任务中调用；apply 保证锁外通知） ----------
@@ -922,6 +949,7 @@ fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_id: u64, command: &str, card_i
         };
         tab.pending_execution = None;
         tab.diagnosis = None; // 新执行开始，清掉上一次的失败诊断
+        tab.last_diagnosis_input = None;
         tab.output_command = command.to_string();
         tab.output_lines.clear();
         tab.output_rows.clear();
@@ -998,7 +1026,7 @@ fn spawn_diagnosis(
     command: &str,
     exit_code: Option<i32>,
 ) {
-    let (error_text, gateway) = {
+    let (input, gateway) = {
         let g = inner.lock().expect("controller lock");
         let error_text = g
             .tabs
@@ -1013,69 +1041,91 @@ fn spawn_diagnosis(
                     .join("\n")
             })
             .unwrap_or_default();
-        (error_text, Arc::clone(gateway))
+        (
+            DiagnosisInput {
+                command: command.to_string(),
+                exit_code,
+                error_text,
+            },
+            Arc::clone(gateway),
+        )
     };
+    // 记下本次诊断输入：诊断流式中断的「重试」入口复用它重走诊断路由（P1-10）
+    if let Some(tab) = inner.lock().expect("controller lock").tab_mut(tab_id) {
+        tab.last_diagnosis_input = Some(input.clone());
+    }
     let inner = Arc::clone(inner);
-    let command = command.to_string();
     tokio::spawn(async move {
-        let input = DiagnosisInput {
-            command,
-            exit_code,
-            error_text,
-        };
-        let view = match route_diagnosis(&gateway, &input).await {
-            RoutedDiagnosis::Local(local) => DiagnosisView {
-                cause: local.summary,
-                suggestion: match &local.similar_command {
-                    Some(sim) => format!("{} 建议改用：{}", local.suggestion, sim),
-                    None => local.suggestion.clone(),
-                },
-                unavailable: false,
-                fixes: local
-                    .similar_command
-                    .map(|sim| {
-                        vec![FixSuggestion {
-                            command: sim,
-                            explanation: "修正后的命令".into(),
-                        }]
-                    })
-                    .unwrap_or_default(),
+        diagnose(gateway, inner, tab_id, input).await;
+    });
+}
+
+/// 跑一次诊断路由并写入标签诊断视图（本地规则优先，AI 兑底；不可用时显示
+/// 提示不出空卡片；流式中断保留已收内容并标记 interrupted 走重试入口，P1-10）。
+async fn diagnose(
+    gateway: Arc<AiGateway>,
+    inner: Arc<Mutex<Inner>>,
+    tab_id: u64,
+    input: DiagnosisInput,
+) {
+    let view = match route_diagnosis(&gateway, &input).await {
+        RoutedDiagnosis::Local(local) => DiagnosisView {
+            cause: local.summary,
+            suggestion: match &local.similar_command {
+                Some(sim) => format!("{} 建议改用：{}", local.suggestion, sim),
+                None => local.suggestion.clone(),
             },
-            RoutedDiagnosis::Ai(ai) => DiagnosisView {
-                cause: ai.cause,
-                suggestion: String::new(),
-                unavailable: false,
-                fixes: ai
-                    .fix_commands
-                    .into_iter()
-                    .map(|f| FixSuggestion {
-                        command: f.command,
-                        explanation: f.explanation,
-                    })
-                    .collect(),
+            unavailable: false,
+            interrupted: false,
+            fixes: local
+                .similar_command
+                .map(|sim| {
+                    vec![FixSuggestion {
+                        command: sim,
+                        explanation: "修正后的命令".into(),
+                    }]
+                })
+                .unwrap_or_default(),
+        },
+        RoutedDiagnosis::Ai(ai) => DiagnosisView {
+            cause: ai.cause,
+            suggestion: String::new(),
+            unavailable: false,
+            interrupted: false,
+            fixes: ai
+                .fix_commands
+                .into_iter()
+                .map(|f| FixSuggestion {
+                    command: f.command,
+                    explanation: f.explanation,
+                })
+                .collect(),
+        },
+        RoutedDiagnosis::Unavailable { reason } => DiagnosisView {
+            cause: "AI 诊断不可用".into(),
+            suggestion: reason,
+            unavailable: true,
+            interrupted: false,
+            fixes: Vec::new(),
+        },
+        // 流式中断不是「AI 诊断不可用」（P1-10）：保留已收内容，走重试入口
+        //（同命令卡片断流口径），不显示不可用提示
+        RoutedDiagnosis::Interrupted { partial } => DiagnosisView {
+            cause: "AI 诊断流式中断".into(),
+            suggestion: if partial.is_empty() {
+                "已中断，可重试。".into()
+            } else {
+                format!("已收到部分内容：{partial}")
             },
-            RoutedDiagnosis::Unavailable { reason } => DiagnosisView {
-                cause: "AI 诊断不可用".into(),
-                suggestion: reason,
-                unavailable: true,
-                fixes: Vec::new(),
-            },
-            RoutedDiagnosis::Interrupted { partial } => DiagnosisView {
-                cause: "AI 诊断流式中断".into(),
-                suggestion: if partial.is_empty() {
-                    "已中断，可重试。".into()
-                } else {
-                    format!("已收到部分内容：{partial}")
-                },
-                unavailable: true,
-                fixes: Vec::new(),
-            },
-        };
-        apply(&inner, |g| {
-            if let Some(tab) = g.tab_mut(tab_id) {
-                tab.diagnosis = Some(view);
-            }
-        });
+            unavailable: false,
+            interrupted: true,
+            fixes: Vec::new(),
+        },
+    };
+    apply(&inner, |g| {
+        if let Some(tab) = g.tab_mut(tab_id) {
+            tab.diagnosis = Some(view);
+        }
     });
 }
 
