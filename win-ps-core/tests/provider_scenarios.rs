@@ -18,7 +18,7 @@ async fn spawn_sse_server(
         let (stream, _) = listener.accept().await.expect("accept");
         serve_one(stream, &responses).await
     });
-    (format!("http://{addr}/v1"), handle)
+    (format!("http://{addr}"), handle)
 }
 
 async fn serve_one(mut stream: TcpStream, responses: &[String]) -> (String, String) {
@@ -88,7 +88,7 @@ fn openai_sse(chunks: &[&str]) -> Vec<String> {
 #[tokio::test]
 async fn s2_openai_stream_returns_incremental_deltas() {
     let (base, server) = spawn_sse_server(openai_sse(&["你好", "，", "世界"])).await;
-    let provider = OpenAiProvider::new(base, "sk-test").expect("provider");
+    let provider = OpenAiProvider::new(format!("{base}/v1"), "sk-test").expect("provider");
     let messages = vec![
         ChatMessage::system("你是 PowerShell 命令助手"),
         ChatMessage::user("打个招呼"),
@@ -135,7 +135,7 @@ fn claude_sse(chunks: &[&str]) -> Vec<String> {
 #[tokio::test]
 async fn s2_claude_stream_returns_incremental_deltas() {
     let (base, server) = spawn_sse_server(claude_sse(&["你好", "，", "世界"])).await;
-    let provider = ClaudeProvider::new(base, "sk-claude-test").expect("provider");
+    let provider = ClaudeProvider::new(format!("{base}"), "sk-claude-test").expect("provider");
     let messages = vec![
         ChatMessage::system("你是 PowerShell 命令助手"),
         ChatMessage::user("打个招呼"),
@@ -164,4 +164,48 @@ async fn s2_claude_stream_returns_incremental_deltas() {
     assert!(body.contains("\"system\":\"你是 PowerShell 命令助手\""), "system 字段：{body}");
     assert!(!body.contains("\"role\":\"system\""), "system 不得混入 messages：{body}");
     assert!(body.contains("\"max_tokens\":1024"), "Claude 必填 max_tokens：{body}");
+}
+
+/// 取一个空闲端口（目标站点只占位，不监听：HTTP 代理收到的是绝对 URI 请求）。
+async fn free_port() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    port
+}
+
+/// S3 THEN：配置本地代理后，请求经该代理发出（代理侧可见发往目标地址的
+/// 请求记录）并成功返回。
+#[tokio::test]
+async fn s3_proxy_request_goes_through_configured_proxy() {
+    // 代理服务器：记录收到的请求行，直接代答 OpenAI SSE 完整响应
+    let (proxy_url, proxy_task) = spawn_sse_server(openai_sse(&["经", "代理"])).await;
+    // 目标站点地址仅出现在绝对 URI 中，无需真实监听
+    let origin_port = free_port().await;
+    let origin_base = format!("http://127.0.0.1:{origin_port}/v1");
+
+    let provider = OpenAiProvider::with_proxy(origin_base, "sk-test", Some(&proxy_url))
+        .expect("provider");
+    let messages = vec![ChatMessage::user("问一句")];
+    let options = ChatOptions {
+        model: "deepseek-chat".into(),
+        ..Default::default()
+    };
+
+    let mut deltas: Vec<String> = Vec::new();
+    let full = provider
+        .chat_stream(&messages, &options, &mut |d| deltas.push(d.to_string()))
+        .await
+        .expect("request via proxy must succeed");
+
+    let (headers, _body) = proxy_task.await.unwrap();
+    assert!(deltas.len() >= 2, "必须分多次收到增量：{deltas:?}");
+    assert_eq!(full, "经代理");
+    let request_line = headers.lines().next().unwrap_or_default();
+    assert!(
+        request_line.starts_with(&format!(
+            "POST http://127.0.0.1:{origin_port}/v1/chat/completions"
+        )),
+        "请求必须以绝对 URI 经代理发出：{request_line}"
+    );
 }
