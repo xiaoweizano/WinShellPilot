@@ -6,3 +6,5 @@ description = "增强壳执行内核：PowerShell 执行、会话状态、编码
 
 [dependencies]
 tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

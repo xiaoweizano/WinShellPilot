@@ -14,6 +14,7 @@ fn spec(command: &str) -> SpawnSpec {
         command: command.to_string(),
         cwd: None,
         env_delta: HashMap::new(),
+        probe: None,
     }
 }
 

@@ -17,6 +17,7 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, Mutex};
 
 use crate::error::{CoreError, Result};
+use crate::probe::{try_capture_line, SharedCapture};
 
 /// 事件通道缓冲上限：满时 reader 暂停，消费侧不受影响。
 const EVENT_BUFFER: usize = 256;
@@ -60,12 +61,15 @@ pub struct ExecutionResult {
 #[derive(Debug, Clone)]
 pub struct SpawnSpec {
     pub shell_path: PathBuf,
-    /// 完整的 PowerShell 命令文本（调用方负责拼接探测段，见 probe.rs）。
+    /// 用户命令文本；`probe` 为 `Some` 时自动拼接探测段。
     pub command: String,
     /// 会话工作目录注入；`None` 沿用进程默认。
     pub cwd: Option<PathBuf>,
     /// 会话环境变量增量注入（叠加在父进程环境之上）。
     pub env_delta: HashMap<String, String>,
+    /// 会话状态探测：拼接探测段、在输出流中滤除 sentinel 行并捕获
+    /// （执行完成后交 `probe::apply_to_state` 更新会话状态）。
+    pub probe: Option<SharedCapture>,
 }
 
 /// 执行中任务的句柄：消费实时事件或中止。
@@ -150,8 +154,12 @@ pub async fn spawn_execution(spec: SpawnSpec) -> Result<ExecutionHandle> {
         return Err(CoreError::InvalidRequest("命令文本为空".into()));
     }
     let mut cmd = Command::new(&spec.shell_path);
+    let command_text = match &spec.probe {
+        Some(_) => crate::probe::append_probe(&spec.command),
+        None => spec.command.clone(),
+    };
     cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
-        .arg(&spec.command)
+        .arg(&command_text)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -171,8 +179,8 @@ pub async fn spawn_execution(spec: SpawnSpec) -> Result<ExecutionHandle> {
     let started = Instant::now();
     let child = Arc::new(Mutex::new(child));
 
-    spawn_reader(stdout, StreamKind::Stdout, tx.clone());
-    spawn_reader(stderr, StreamKind::Stderr, tx.clone());
+    spawn_reader(stdout, StreamKind::Stdout, tx.clone(), spec.probe.clone());
+    spawn_reader(stderr, StreamKind::Stderr, tx.clone(), None);
 
     // 结束监视：轮询 try_wait（每次短暂持锁，不阻塞 abort）。
     // 进程退出后发出 Finished；此后通道关闭（readers 已 EOF）。
@@ -221,10 +229,12 @@ pub async fn spawn_execution(spec: SpawnSpec) -> Result<ExecutionHandle> {
 }
 
 /// 按行读取一条输出流（字节级读取，行解码交给 encoding 适配层兜底）。
+/// stdout 侧携带 probe 捕获器：sentinel 行被滤除，不进入用户可见输出。
 fn spawn_reader<S: tokio::io::AsyncRead + Unpin + Send + 'static>(
     pipe: S,
     stream: StreamKind,
     tx: mpsc::Sender<ExecEvent>,
+    probe: Option<SharedCapture>,
 ) {
     tokio::spawn(async move {
         let mut reader = BufReader::new(pipe);
@@ -236,11 +246,16 @@ fn spawn_reader<S: tokio::io::AsyncRead + Unpin + Send + 'static>(
                 Ok(_) => {
                     // 1.2 阶段先 lossy；1.4 接入 encoding 适配后换成正式解码
                     let text = String::from_utf8_lossy(&buf);
-                    let line = text.trim_end_matches(['\n', '\r']);
+                    let line = text.trim_end_matches(['\n', '\r']).to_string();
+                    if let Some(capture) = &probe {
+                        if try_capture_line(&line, capture) {
+                            continue;
+                        }
+                    }
                     if tx
                         .send(ExecEvent::Output {
                             stream,
-                            line: line.to_string(),
+                            line,
                         })
                         .await
                         .is_err()

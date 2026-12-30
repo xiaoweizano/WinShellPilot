@@ -7,10 +7,15 @@
 
 pub mod error;
 pub mod executor;
+pub mod probe;
 pub mod session;
 pub mod shell;
 
 pub use error::{CoreError, Result};
-pub use executor::{spawn_execution, ExecutionHandle, ExecutionMeta, ExecutionResult, ExecEvent, SpawnSpec, StreamKind};
+pub use executor::{
+    spawn_execution, ExecutionHandle, ExecutionMeta, ExecutionResult, ExecEvent, SpawnSpec,
+    StreamKind,
+};
+pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
 pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};
