@@ -1,0 +1,118 @@
+//! S2：流式返回增量（专项回归）：OpenAI 兼容 provider 分多次收到增量内容，
+//! 最终拼接为完整回答。
+
+use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use win_ps_core::ai::{ChatMessage, ChatOptions, OpenAiProvider, Provider};
+
+/// 起一个本地 SSE 服务器：读完整请求（头+体），按段写出响应后关闭连接。
+/// 返回 (base_url, 任务句柄 → (请求头文本, 请求体文本))。
+async fn spawn_sse_server(
+    responses: Vec<String>,
+) -> (String, tokio::task::JoinHandle<(String, String)>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept");
+        serve_one(stream, &responses).await
+    });
+    (format!("http://{addr}/v1"), handle)
+}
+
+async fn serve_one(mut stream: TcpStream, responses: &[String]) -> (String, String) {
+    let mut buf = vec![0u8; 65536];
+    let mut raw: Vec<u8> = Vec::new();
+    let header_end = loop {
+        let n = stream.read(&mut buf).await.expect("read headers");
+        if n == 0 {
+            panic!("连接在请求头读取完成前关闭");
+        }
+        raw.extend_from_slice(&buf[..n]);
+        if let Some(pos) = find(&raw, b"\r\n\r\n") {
+            break pos;
+        }
+    };
+    let headers = String::from_utf8_lossy(&raw[..header_end]).to_string();
+    let content_length = parse_content_length(&headers);
+    let mut body = raw[header_end + 4..].to_vec();
+    while body.len() < content_length {
+        let n = stream.read(&mut buf).await.expect("read body");
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&buf[..n]);
+    }
+
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+    stream.write_all(head.as_bytes()).await.unwrap();
+    for r in responses {
+        stream.write_all(r.as_bytes()).await.unwrap();
+        stream.flush().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    stream.shutdown().await.unwrap();
+    (headers, String::from_utf8_lossy(&body).to_string())
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+fn parse_content_length(headers: &str) -> usize {
+    for line in headers.lines() {
+        let lower = line.trim().to_ascii_lowercase();
+        if let Some(value) = lower.strip_prefix("content-length:") {
+            return value.trim().parse().unwrap_or(0);
+        }
+    }
+    0
+}
+
+/// OpenAI 兼容 SSE 响应：分多帧写出增量，以 `[DONE]` 结束。
+fn openai_sse(chunks: &[&str]) -> Vec<String> {
+    let mut frames =
+        vec!["HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n".to_string()];
+    frames.extend(chunks.iter().map(|c| {
+        format!("data: {{\"choices\":[{{\"delta\":{{\"content\":\"{c}\"}}}}]}}\n\n")
+    }));
+    frames.push("data: [DONE]\n\n".to_string());
+    frames
+}
+
+/// S2 THEN：分多次收到增量内容，最终拼接为完整回答；请求走 /chat/completions，
+/// 带 Bearer key、stream:true 与模型名。
+#[tokio::test]
+async fn s2_openai_stream_returns_incremental_deltas() {
+    let (base, server) = spawn_sse_server(openai_sse(&["你好", "，", "世界"])).await;
+    let provider = OpenAiProvider::new(base, "sk-test").expect("provider");
+    let messages = vec![
+        ChatMessage::system("你是 PowerShell 命令助手"),
+        ChatMessage::user("打个招呼"),
+    ];
+    let options = ChatOptions {
+        model: "deepseek-chat".into(),
+        ..Default::default()
+    };
+
+    let mut deltas: Vec<String> = Vec::new();
+    let full = provider
+        .chat_stream(&messages, &options, &mut |d| deltas.push(d.to_string()))
+        .await
+        .expect("stream must succeed");
+
+    let (headers, body) = server.await.unwrap();
+    assert!(deltas.len() >= 3, "必须分多次收到增量：{deltas:?}");
+    assert_eq!(deltas.concat(), "你好，世界");
+    assert_eq!(full, "你好，世界", "拼接结果与增量一致");
+    assert!(
+        headers.to_ascii_lowercase().contains("authorization: bearer sk-test"),
+        "必须带 Bearer key：{headers}"
+    );
+    assert!(body.contains("\"stream\":true"), "请求体：{body}");
+    assert!(body.contains("deepseek-chat"), "请求体：{body}");
+    assert!(headers.contains("/chat/completions"), "请求行：{headers}");
+}
