@@ -167,12 +167,6 @@ impl AiGateway {
         }
     }
 
-    /// 调整请求阶段自动重试次数（默认 2）。
-    pub fn with_max_retries(mut self, max_retries: u32) -> Self {
-        self.max_retries = max_retries;
-        self
-    }
-
     /// 是否已配置可用 provider。
     pub fn is_configured(&self) -> bool {
         self.provider.is_some()
