@@ -78,6 +78,151 @@ export struct TabData {
     active: bool,
 }
 
+// 设置/引导：provider 预设选项（来自核心预设列表）
+export struct ProviderOptionData {
+    id: string,
+    label: string,
+}
+
+// 引导步骤（S1）
+export enum OnboardingStepKind {
+    welcome,
+    configure,
+}
+
+// 共用的 AI 配置表单（设置页与引导配置步骤同一套控件）：provider 预设、key 掩码
+// 输入与脱敏状态、模型名、代理、主按钮与测试连接、连通测试结果与保存反馈。
+component AiConfigPanel inherits VerticalLayout {
+    in property <[ProviderOptionData]> providers;
+    // 选中服务商的显示名（来自核心预设 label，由绑定层计算）
+    in property <string> selected-provider-label;
+    // 是否显示「已选服务商」行（设置页显示；引导配置页不显示）
+    in property <bool> show-selected-provider;
+    // key 输入框（掩码显示；保存后清空，界面不保留副本）
+    in-out property <string> key-input;
+    in-out property <string> model-input;
+    in-out property <string> proxy-input;
+    // 已保存 key 的脱敏状态（已配置 / 未配置）
+    in property <string> key-status;
+    // 主操作按钮文案（设置页「保存」/ 引导配置页「保存并进入」）
+    in property <string> primary-label;
+    // 连通测试结果（S2）：摘要、失败指引与详情、是否通过（界面配色）
+    in property <string> connection-summary;
+    in property <string> connection-detail;
+    in property <bool> connection-passed;
+    // 保存/校验反馈文本
+    in property <string> feedback;
+    in property <color> feedback-color: #166534;
+
+    callback select-provider(string);
+    callback key-edited(string);
+    callback model-edited(string);
+    callback proxy-edited(string);
+    callback primary-clicked();
+    callback test-connection();
+
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: "服务商";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        for p in root.providers: Button {
+            text: p.label;
+            clicked => { root.select-provider(p.id); }
+        }
+    }
+    if root.show-selected-provider: Text {
+        text: "已选服务商：" + root.selected-provider-label;
+        font-size: 11px;
+        color: #1f2937;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "API Key";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        key-input := LineEdit {
+            input-type: InputType.password;
+            placeholder-text: "输入 API key（加密保存在本机）";
+            text <=> root.key-input;
+            edited(text) => { root.key-edited(text); }
+        }
+    }
+    key-status-label := Text {
+        text: "key 状态：" + root.key-status;
+        font-size: 11px;
+        color: #6b7280;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "模型名";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        model-input := LineEdit {
+            placeholder-text: "可选；留空用预设默认模型";
+            text <=> root.model-input;
+            edited(text) => { root.model-edited(text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "代理地址";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        proxy-input := LineEdit {
+            placeholder-text: "可选；如 http://127.0.0.1:7890";
+            text <=> root.proxy-input;
+            edited(text) => { root.proxy-edited(text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        primary-button := Button {
+            text: root.primary-label;
+            clicked => { root.primary-clicked(); }
+        }
+        test-connection-button := Button {
+            text: "测试连接";
+            clicked => { root.test-connection(); }
+        }
+    }
+    connection-summary-label := Text {
+        visible: root.connection-summary != "";
+        text: root.connection-summary;
+        font-size: 12px;
+        font-weight: 700;
+        color: root.connection-passed ? #166534 : #b91c1c;
+        wrap: word-wrap;
+    }
+    connection-detail-label := Text {
+        visible: root.connection-detail != "";
+        text: root.connection-detail;
+        font-size: 11px;
+        color: #6b7280;
+        wrap: word-wrap;
+    }
+    feedback-label := Text {
+        visible: root.feedback != "";
+        text: root.feedback;
+        font-size: 11px;
+        color: root.feedback-color;
+    }
+}
+
 // ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
 
 export component AppWindow inherits Window {
@@ -98,6 +243,9 @@ export component AppWindow inherits Window {
     in-out property <string> input-text;
     in property <string> mode-hint;
     in property <string> local-mode-label;
+    // 主界面本地模式标注与配置入口（S3：未配置 key 或 AI 不可用）
+    in property <bool> local-mode-visible;
+    in property <string> local-mode-hint;
     in property <bool> confirm-visible;
     in property <string> confirm-consequence;
     in property <string> confirm-risk-label;
@@ -129,8 +277,50 @@ export component AppWindow inherits Window {
     callback new-tab();
     callback close-tab(int);
     callback confirm-close(bool);
+    callback onboarding-configure();
+    callback onboarding-skip();
+    callback onboarding-finish();
+    callback settings-select-provider(string);
+    callback settings-key-edited(string);
+    callback settings-model-edited(string);
+    callback settings-proxy-edited(string);
+    callback open-settings();
+    callback close-settings();
+    callback settings-save();
+    callback settings-test-connection();
+    callback request-clear-history();
+    callback confirm-clear-history(bool);
 
     in property <string> generating-hint;
+
+    // ===== 首次启动引导与 AI 配置表单（ui-setup：S1） =====
+    in property <bool> onboarding-visible;
+    in property <OnboardingStepKind> onboarding-step;
+    in property <string> product-tagline;
+    in property <string> onboarding-skip-hint;
+    in property <[ProviderOptionData]> providers;
+    in property <string> selected-provider;
+    // 选中服务商的显示名（来自核心预设 label，由绑定层计算）
+    in property <string> selected-provider-label;
+    // key 输入框（掩码显示；保存后清空，界面不保留副本）
+    in-out property <string> key-input;
+    in-out property <string> model-input;
+    in-out property <string> proxy-input;
+    // 已保存 key 的脱敏状态（已配置 / 未配置）
+    in property <string> key-status;
+    // 保存/校验反馈文本
+    in property <string> settings-feedback;
+    // 设置页可见（主窗口内的全屏状态，S2–S4）
+    in property <bool> settings-visible;
+    // 连通测试结果（S2）：摘要（「✓ 测试通过」/「测试失败：key 无效」等）、
+    // 失败指引与详情（含实际请求地址）、是否通过（界面配色）
+    in property <string> connection-summary;
+    in property <string> connection-detail;
+    in property <bool> connection-passed;
+    // 清空历史二次确认框（S4：写明只清命令历史、不可恢复）
+    in property <bool> clear-history-confirm-visible;
+    in property <string> clear-history-confirm-title;
+    in property <string> clear-history-confirm-text;
 
     VerticalLayout {
         // 标签栏（S6/S7：多标签会话；关闭执行中标签需确认）
@@ -178,6 +368,42 @@ export component AppWindow inherits Window {
             Button {
                 text: "+ 新标签";
                 clicked => { root.new-tab(); }
+            }
+            // 设置入口（S2/S3：始终可达，点击打开设置页）
+            settings-entry-button := Button {
+                text: "设置";
+                clicked => { root.open-settings(); }
+            }
+        }
+        // 本地模式降级标注与配置入口（S3）：未配置 key 或 AI 不可用时显示；
+        // 「去设置」配置入口可点击进入设置页
+        Rectangle {
+            visible: root.local-mode-visible;
+            height: 32px;
+            background: #fef3c7;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Text {
+                    text: root.local-mode-label;
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: #92400e;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.local-mode-hint;
+                    font-size: 11px;
+                    color: #92400e;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { }
+                local-mode-settings-button := Button {
+                    text: "去设置";
+                    clicked => { root.open-settings(); }
+                }
             }
         }
         HorizontalLayout {
@@ -638,6 +864,203 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Button { text: "中止并关闭"; clicked => { root.confirm-close(true); } }
                     Button { text: "取消"; clicked => { root.confirm-close(false); } }
+                }
+            }
+        }
+    }
+
+    // 设置页：全屏状态（S2–S4）：AI 配置表单（provider 预设、key 掩码输入、
+    // 模型名、代理）、脱敏 key 状态与保存
+    if root.settings-visible: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #f4f4f4;
+        settings-page := Rectangle {
+            width: parent.width;
+            height: parent.height;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "设置";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: #111;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { }
+                    close-settings-button := Button {
+                        text: "返回主界面";
+                        clicked => { root.close-settings(); }
+                    }
+                }
+                Text {
+                    text: "AI 配置";
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #374151;
+                }
+                settings-form := AiConfigPanel {
+                    spacing: 10px;
+                    providers: root.providers;
+                    selected-provider-label: root.selected-provider-label;
+                    show-selected-provider: true;
+                    key-input <=> root.key-input;
+                    model-input <=> root.model-input;
+                    proxy-input <=> root.proxy-input;
+                    key-status: root.key-status;
+                    primary-label: "保存";
+                    connection-summary: root.connection-summary;
+                    connection-detail: root.connection-detail;
+                    connection-passed: root.connection-passed;
+                    feedback: root.settings-feedback;
+                    select-provider(id) => { root.settings-select-provider(id); }
+                    key-edited(text) => { root.settings-key-edited(text); }
+                    model-edited(text) => { root.settings-model-edited(text); }
+                    proxy-edited(text) => { root.settings-proxy-edited(text); }
+                    primary-clicked => { root.settings-save(); }
+                    test-connection => { root.settings-test-connection(); }
+                }
+                // 数据：清空历史（S4，二次确认后执行并反馈）
+                Text {
+                    text: "数据";
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #374151;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    clear-history-button := Button {
+                        text: "清空历史";
+                        clicked => { root.request-clear-history(); }
+                    }
+                    Text {
+                        text: "清除全部标签会话的命令历史（需二次确认，不可恢复）。";
+                        font-size: 11px;
+                        color: #6b7280;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // 清空历史二次确认框（S4）：写明只清命令历史、不可恢复；确认后才清空
+    Rectangle {
+        visible: root.clear-history-confirm-visible;
+        background: #00000066;
+        clear-history-confirm-dialog := Rectangle {
+            width: 420px;
+            height: 170px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: root.clear-history-confirm-title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: root.clear-history-confirm-text;
+                    font-size: 12px;
+                    color: #333;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    clear-history-confirm-button := Button {
+                        text: "确认";
+                        clicked => { root.confirm-clear-history(true); }
+                    }
+                    clear-history-cancel-button := Button {
+                        text: "取消";
+                        clicked => { root.confirm-clear-history(false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // 首次启动引导：全屏遮罩状态（S1；非独立窗口）
+    if root.onboarding-visible: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #00000099;
+        onboarding-mask := Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 560px;
+            height: 380px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text {
+                    text: "欢迎使用 WinShellPilot";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: root.product-tagline;
+                    font-size: 13px;
+                    color: #374151;
+                    wrap: word-wrap;
+                }
+                if root.onboarding-step == OnboardingStepKind.welcome: VerticalLayout {
+                    spacing: 12px;
+                    onboarding-skip-hint := Text {
+                        text: root.onboarding-skip-hint;
+                        font-size: 12px;
+                        color: #6b7280;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        onboarding-configure-button := Button {
+                            text: "配置 AI";
+                            clicked => { root.onboarding-configure(); }
+                        }
+                        onboarding-skip-button := Button {
+                            text: "先不配置，直接使用";
+                            clicked => { root.onboarding-skip(); }
+                        }
+                    }
+                }
+                if root.onboarding-step == OnboardingStepKind.configure: VerticalLayout {
+                    spacing: 8px;
+                    onboarding-form := AiConfigPanel {
+                        spacing: 8px;
+                        providers: root.providers;
+                        selected-provider-label: root.selected-provider-label;
+                        show-selected-provider: false;
+                        key-input <=> root.key-input;
+                        model-input <=> root.model-input;
+                        proxy-input <=> root.proxy-input;
+                        key-status: root.key-status;
+                        primary-label: "保存并进入";
+                        connection-summary: root.connection-summary;
+                        connection-detail: root.connection-detail;
+                        connection-passed: root.connection-passed;
+                        feedback: root.settings-feedback;
+                        feedback-color: #b91c1c;
+                        select-provider(id) => { root.settings-select-provider(id); }
+                        key-edited(text) => { root.settings-key-edited(text); }
+                        model-edited(text) => { root.settings-model-edited(text); }
+                        proxy-edited(text) => { root.settings-proxy-edited(text); }
+                        primary-clicked => { root.onboarding-finish(); }
+                        test-connection => { root.settings-test-connection(); }
+                    }
                 }
             }
         }

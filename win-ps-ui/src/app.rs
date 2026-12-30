@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use crate::controller::{risk_label, CardStatus, Controller, DiagnosisView, InputMode};
+use crate::setup::OnboardingStep;
 
 slint::include_modules!();
 
@@ -135,15 +136,146 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
             controller.cancel_execute();
         });
     }
+    // 首次启动引导与 AI 配置表单（ui-setup：S1）
+    {
+        let controller = Arc::clone(&controller);
+        app.on_onboarding_configure(move || {
+            controller.onboarding_configure();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_onboarding_skip(move || {
+            controller.onboarding_skip();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_onboarding_finish(move || {
+            controller.onboarding_finish();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_select_provider(move |id| {
+            controller.settings_select_provider(&id);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_key_edited(move |text| {
+            controller.settings_key_changed(&text);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_model_edited(move |text| {
+            controller.settings_model_changed(&text);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_proxy_edited(move |text| {
+            controller.settings_proxy_changed(&text);
+        });
+    }
+    // 设置页（ui-setup：S2–S4）
+    {
+        let controller = Arc::clone(&controller);
+        app.on_open_settings(move || {
+            controller.open_settings();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_close_settings(move || {
+            controller.close_settings();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_save(move || {
+            controller.settings_save();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_test_connection(move || {
+            controller.settings_test_connection();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_request_clear_history(move || {
+            controller.request_clear_history();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_confirm_clear_history(move |confirm| {
+            controller.confirm_clear_history(confirm);
+        });
+    }
 
     refresh(&app, &controller);
     Ok(app)
+}
+
+/// 引导与 AI 配置表单 → 窗口属性（ui-setup：S1）。
+fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
+    use slint::{ModelRc, VecModel};
+    let onboarding = controller.onboarding();
+    app.set_onboarding_visible(onboarding.visible);
+    app.set_onboarding_step(match onboarding.step {
+        OnboardingStep::Welcome => OnboardingStepKind::Welcome,
+        OnboardingStep::Configure => OnboardingStepKind::Configure,
+    });
+    app.set_product_tagline(crate::setup::PRODUCT_TAGLINE.into());
+    app.set_onboarding_skip_hint(crate::setup::ONBOARDING_SKIP_HINT.into());
+    let options = crate::setup::provider_options();
+    app.set_providers(ModelRc::new(VecModel::from(
+        options
+            .iter()
+            .map(|p| ProviderOptionData {
+                id: p.id.clone().into(),
+                label: p.label.clone().into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    let view = controller.settings_view();
+    let form = &view.form;
+    let selected_label = options
+        .iter()
+        .find(|p| p.id == form.provider)
+        .map(|p| p.label.clone())
+        .unwrap_or_default();
+    app.set_selected_provider(form.provider.clone().into());
+    app.set_selected_provider_label(selected_label.into());
+    app.set_key_input(form.key_input.clone().into());
+    app.set_model_input(form.model.clone().into());
+    app.set_proxy_input(form.proxy.clone().into());
+    app.set_key_status(view.key_status.label().into());
+    app.set_settings_feedback(view.feedback.clone().into());
+    app.set_settings_visible(view.visible);
+    // 连通测试结果（S2）：摘要（通过/失败类别）+ 指引与详情
+    app.set_connection_summary(view.connection.summary().into());
+    app.set_connection_detail(view.connection.detail().into());
+    app.set_connection_passed(view.connection.passed());
+    // 主界面本地模式标注与配置入口（S3）
+    app.set_local_mode_visible(controller.local_mode());
+    app.set_local_mode_hint(crate::setup::LOCAL_MODE_HINT.into());
+    // 清空历史二次确认框（S4）
+    app.set_clear_history_confirm_visible(view.clear_confirm);
+    app.set_clear_history_confirm_title(crate::setup::CLEAR_HISTORY_CONFIRM_TITLE.into());
+    app.set_clear_history_confirm_text(crate::setup::CLEAR_HISTORY_CONFIRM_TEXT.into());
 }
 
 /// 控制器状态 → 窗口属性（UI 线程）。
 pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
     use slint::{ModelRc, SharedString, VecModel};
     use crate::table::OutputRow;
+    // 引导与配置表单不依赖标签页，先同步
+    refresh_setup(app, controller);
     let Some(tab) = controller.active_tab() else {
         return;
     };

@@ -5,12 +5,18 @@
 
 pub mod app;
 pub mod controller;
+pub mod setup;
 pub mod suggest;
 pub mod table;
 
 pub use controller::{
-    risk_label, Card, CardSegment, CardStatus, Controller, ControllerConfig, DiagnosisView,
-    FixSuggestion, HistoryItem, InputMode, OutputPhase, PendingExec, TabState,
+    risk_label, Card, CardSegment, CardStatus, Controller, ControllerConfig, CoreGatewayBuilder,
+    DiagnosisView, FixSuggestion, GatewayBuilder, HistoryItem, InputMode, OutputPhase, PendingExec,
+    TabState,
+};
+pub use setup::{
+    AiConfigForm, ConnectionFailureKind, ConnectionTest, KeyStatus, OnboardingState, OnboardingStep,
+    ProviderOption, SettingsView,
 };
 pub use suggest::{CoreSuggestSource, SuggestSource, SuggestionItem};
 pub use table::{OutputRow, TableData};

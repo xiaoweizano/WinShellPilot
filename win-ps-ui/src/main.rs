@@ -13,18 +13,26 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let settings = win_ps_core::SettingsStore::open_default()
-        .and_then(|store| store.load())
-        .unwrap_or_default();
-    let keystore = win_ps_core::ApiKeyStore::open_default().ok();
-    let gateway = match keystore {
-        Some(store) => win_ps_core::ai::gateway::AiGateway::from_settings(&settings, &store),
-        None => Err(win_ps_core::CoreError::InvalidRequest("key 存储不可用".into())),
+    // 设置存储（非 key 设置 + 「已完成引导」标记）与 key 加密存储（DPAPI）
+    let settings_store = match win_ps_core::SettingsStore::open_default() {
+        Ok(store) => Arc::new(store),
+        Err(e) => {
+            eprintln!("启动失败：{e}");
+            std::process::exit(1);
+        }
     };
-    let gateway = match gateway {
+    let keystore = match win_ps_core::ApiKeyStore::open_default() {
+        Ok(store) => Arc::new(store),
+        Err(e) => {
+            eprintln!("启动失败：{e}");
+            std::process::exit(1);
+        }
+    };
+    let settings = settings_store.load().unwrap_or_default();
+    let gateway = match win_ps_core::ai::gateway::AiGateway::from_settings(&settings, &keystore) {
         Ok(gateway) => gateway,
         Err(e) => {
-            // key 存储不可用时按未配置处理（本地模式）
+            // 网关装配失败时按未配置处理（本地模式）
             eprintln!("AI 网关装配失败（将以本地模式运行）：{e}");
             win_ps_core::ai::gateway::AiGateway::from_config(
                 &win_ps_core::ai::gateway::GatewayConfig {
@@ -53,6 +61,9 @@ fn main() {
         gateway: Arc::new(gateway),
         runtime: runtime.handle().clone(),
         suggest_source,
+        settings_store,
+        keystore,
+        gateway_builder: Arc::new(win_ps_ui::CoreGatewayBuilder),
     };
     let controller = Arc::new(win_ps_ui::Controller::new(config));
     controller.new_tab();
