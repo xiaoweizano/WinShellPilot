@@ -16,6 +16,10 @@ pub const PRODUCT_TAGLINE: &str =
 pub const ONBOARDING_SKIP_HINT: &str =
     "首次使用可以先配置 AI（填入自己的 API key，加密保存在本机）；也可以先跳过，以本地模式直接使用，之后随时可在设置里配置。";
 
+/// 主界面本地模式提示（S3）：未配置 key 或 AI 不可用时显示在「本地模式」标注旁。
+pub const LOCAL_MODE_HINT: &str =
+    "未配置 AI key 或 AI 暂不可用：命令执行、智能提示与本地速查库仍可正常使用，去设置里配置后即可启用 AI。";
+
 /// 清空历史确认框文案：写明只清命令历史、不可恢复（S4）。
 pub const CLEAR_HISTORY_CONFIRM_TITLE: &str = "确认清空命令历史";
 pub const CLEAR_HISTORY_CONFIRM_TEXT: &str =

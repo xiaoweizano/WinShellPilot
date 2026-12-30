@@ -442,3 +442,49 @@ fn connection_failure_maps_error_kinds_to_guidance() {
         assert!(!kind.guidance().is_empty(), "{kind:?} 应有指引");
     }
 }
+
+/// S3：未配置 key 时进入主界面 → 界面出现「本地模式」标注与可点击的配置
+/// 入口；点配置入口进入设置页；配置并保存 key 后返回主界面，本地模式标注
+/// 消失（配置入口联动）。
+#[tokio::test]
+async fn s3_local_mode_banner_and_config_entry_open_settings() {
+    let fx = make_setup_controller(vec![], true);
+    let controller = &fx.controller;
+    let app = build_app(controller);
+    win_ps_ui::app::refresh(&app, controller);
+
+    // 未配置 key：主界面出现「本地模式」标注
+    assert!(controller.local_mode(), "未配置 key → 本地模式");
+    assert!(app.get_local_mode_visible(), "主界面应显示本地模式标注");
+    let texts: Vec<String> =
+        i_slint_backend_testing::ElementHandle::find_by_element_type_name(&app, "Text")
+            .filter_map(|h| h.accessible_label())
+            .map(|l| l.to_string())
+            .collect();
+    assert!(
+        texts.iter().any(|t| t == win_ps_core::LOCAL_MODE_LABEL),
+        "界面出现「本地模式」标注：{texts:?}"
+    );
+
+    // 可点击的配置入口：点它进入设置页
+    let entry = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "AppWindow::local-mode-settings-button",
+    )
+    .next()
+    .expect("应有可点击的配置入口");
+    assert_eq!(entry.accessible_label().as_deref(), Some("去设置"));
+    entry.mock_single_click(slint::platform::PointerEventButton::Left);
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(controller.settings_view().visible, "点配置入口应进入设置页");
+    assert!(app.get_settings_visible(), "设置页可见");
+
+    // 配置并保存 key → 返回主界面：AI 可用，本地模式标注消失
+    controller.settings_select_provider("deepseek");
+    controller.settings_key_changed("sk-configured-key");
+    controller.settings_save();
+    controller.close_settings();
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(!controller.local_mode(), "配置 key 后不再是本地模式");
+    assert!(!app.get_local_mode_visible(), "返回主界面后本地模式标注消失");
+}

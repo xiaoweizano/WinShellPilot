@@ -246,6 +246,9 @@ fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
     app.set_connection_summary(view.connection.summary().into());
     app.set_connection_detail(view.connection.detail().into());
     app.set_connection_passed(view.connection.passed());
+    // 主界面本地模式标注与配置入口（S3）
+    app.set_local_mode_visible(controller.local_mode());
+    app.set_local_mode_hint(crate::setup::LOCAL_MODE_HINT.into());
 }
 
 /// 控制器状态 → 窗口属性（UI 线程）。

@@ -110,6 +110,9 @@ export component AppWindow inherits Window {
     in-out property <string> input-text;
     in property <string> mode-hint;
     in property <string> local-mode-label;
+    // 主界面本地模式标注与配置入口（S3：未配置 key 或 AI 不可用）
+    in property <bool> local-mode-visible;
+    in property <string> local-mode-hint;
     in property <bool> confirm-visible;
     in property <string> confirm-consequence;
     in property <string> confirm-risk-label;
@@ -230,6 +233,37 @@ export component AppWindow inherits Window {
             settings-entry-button := Button {
                 text: "设置";
                 clicked => { root.open-settings(); }
+            }
+        }
+        // 本地模式降级标注与配置入口（S3）：未配置 key 或 AI 不可用时显示；
+        // 「去设置」配置入口可点击进入设置页
+        Rectangle {
+            visible: root.local-mode-visible;
+            height: 32px;
+            background: #fef3c7;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Text {
+                    text: root.local-mode-label;
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: #92400e;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.local-mode-hint;
+                    font-size: 11px;
+                    color: #92400e;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { }
+                local-mode-settings-button := Button {
+                    text: "去设置";
+                    clicked => { root.open-settings(); }
+                }
             }
         }
         HorizontalLayout {
