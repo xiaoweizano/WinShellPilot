@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use crate::setup::{
     default_provider_id, is_known_provider, AiConfigForm, KeyStatus, OnboardingState,
-    OnboardingStep,
+    OnboardingStep, SettingsView,
 };
 use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
@@ -309,6 +309,8 @@ struct Inner {
     onboarding_visible: bool,
     /// 引导步骤（欢迎 / 配置）。
     onboarding_step: OnboardingStep,
+    /// 设置页可见（主界面配置入口打开，S3）。
+    settings_visible: bool,
     /// AI 配置表单（引导配置步骤与设置页共用）。
     form: AiConfigForm,
     /// 已保存 key 的脱敏状态（当前表单 provider）。
@@ -456,6 +458,7 @@ impl Controller {
                 pending_close: None,
                 onboarding_visible: !settings.onboarded,
                 onboarding_step: OnboardingStep::Welcome,
+                settings_visible: false,
                 form,
                 key_status,
                 ai_fallback: false,
@@ -557,6 +560,52 @@ impl Controller {
     /// AI 配置表单快照（绑定层与测试用）。
     pub fn ai_form(&self) -> AiConfigForm {
         self.inner.lock().expect("controller lock").form.clone()
+    }
+
+    // ---------- 设置页（ui-setup：S2） ----------
+
+    /// 主界面配置入口 → 打开设置页（入口始终可达，S3）。
+    ///
+    /// 打开时回显已保存的 provider / 模型名 / 代理（key 输入框不预填，已保存的
+    /// key 只显示脱敏状态，界面不保留副本）。
+    pub fn open_settings(&self) {
+        let settings = self.settings_store.load().unwrap_or_default();
+        let form = form_from_settings(&settings);
+        let key_status = key_status_of(&self.keystore, &form.provider);
+        apply(&self.inner, |g| {
+            g.settings_visible = true;
+            g.form = form;
+            g.key_status = key_status;
+            g.settings_feedback.clear();
+        });
+    }
+
+    /// 设置页「返回主界面」：关闭设置页。
+    pub fn close_settings(&self) {
+        apply(&self.inner, |g| {
+            g.settings_visible = false;
+        });
+    }
+
+    /// 设置页快照（绑定层与测试用）。
+    pub fn settings_view(&self) -> SettingsView {
+        let g = self.inner.lock().expect("controller lock");
+        SettingsView {
+            visible: g.settings_visible,
+            form: g.form.clone(),
+            key_status: g.key_status,
+            feedback: g.settings_feedback.clone(),
+        }
+    }
+
+    /// 保存设置（S2）：provider、模型名、代理写设置文件（明文 JSON）；key 输入
+    /// 非空时经核心 DPAPI 加密保存（明文不落盘），随后立即清空输入框；
+    /// 保存后即时重建 AI 网关（修改保存后即时生效）。
+    pub fn settings_save(&self) {
+        match self.save_form(false) {
+            Ok(()) => apply(&self.inner, |g| g.settings_feedback = "已保存".into()),
+            Err(e) => apply(&self.inner, |g| g.settings_feedback = format!("保存失败：{e}")),
+        }
     }
 
     /// 已保存 key 的脱敏状态（当前表单 provider）。

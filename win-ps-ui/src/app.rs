@@ -179,6 +179,25 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
             controller.settings_proxy_changed(&text);
         });
     }
+    // 设置页（ui-setup：S2–S4）
+    {
+        let controller = Arc::clone(&controller);
+        app.on_open_settings(move || {
+            controller.open_settings();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_close_settings(move || {
+            controller.close_settings();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_save(move || {
+            controller.settings_save();
+        });
+    }
 
     refresh(&app, &controller);
     Ok(app)
@@ -204,12 +223,18 @@ fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
             .collect::<Vec<_>>(),
     )));
     let form = controller.ai_form();
+    let matching = crate::setup::provider_options()
+        .into_iter()
+        .find(|p| p.id == form.provider);
+    let selected_label = matching.map(|p| p.label).unwrap_or_default();
     app.set_selected_provider(form.provider.into());
+    app.set_selected_provider_label(selected_label.into());
     app.set_key_input(form.key_input.into());
     app.set_model_input(form.model.into());
     app.set_proxy_input(form.proxy.into());
     app.set_key_status(controller.key_status().label().into());
     app.set_settings_feedback(controller.feedback().into());
+    app.set_settings_visible(controller.settings_view().visible);
 }
 
 /// 控制器状态 → 窗口属性（UI 线程）。

@@ -111,3 +111,16 @@ impl KeyStatus {
 pub fn is_known_provider(id: &str) -> bool {
     provider_preset(id).is_some()
 }
+
+/// 设置页快照（绑定层与测试用，S2–S4）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsView {
+    /// 设置页可见。
+    pub visible: bool,
+    /// AI 配置表单（provider、key 输入、模型名、代理）。
+    pub form: AiConfigForm,
+    /// 已保存 key 的脱敏状态（已配置 / 未配置）。
+    pub key_status: KeyStatus,
+    /// 保存/校验反馈文本。
+    pub feedback: String,
+}

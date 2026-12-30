@@ -148,6 +148,9 @@ export component AppWindow inherits Window {
     callback settings-key-edited(string);
     callback settings-model-edited(string);
     callback settings-proxy-edited(string);
+    callback open-settings();
+    callback close-settings();
+    callback settings-save();
 
     in property <string> generating-hint;
 
@@ -157,6 +160,8 @@ export component AppWindow inherits Window {
     in property <string> product-tagline;
     in property <[ProviderOptionData]> providers;
     in property <string> selected-provider;
+    // 选中服务商的显示名（来自核心预设 label，由绑定层计算）
+    in property <string> selected-provider-label;
     // key 输入框（掩码显示；保存后清空，界面不保留副本）
     in-out property <string> key-input;
     in-out property <string> model-input;
@@ -165,6 +170,8 @@ export component AppWindow inherits Window {
     in property <string> key-status;
     // 保存/校验反馈文本
     in property <string> settings-feedback;
+    // 设置页可见（主窗口内的全屏状态，S2–S4）
+    in property <bool> settings-visible;
 
     VerticalLayout {
         // 标签栏（S6/S7：多标签会话；关闭执行中标签需确认）
@@ -212,6 +219,11 @@ export component AppWindow inherits Window {
             Button {
                 text: "+ 新标签";
                 clicked => { root.new-tab(); }
+            }
+            // 设置入口（S2/S3：始终可达，点击打开设置页）
+            settings-entry-button := Button {
+                text: "设置";
+                clicked => { root.open-settings(); }
             }
         }
         HorizontalLayout {
@@ -672,6 +684,124 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Button { text: "中止并关闭"; clicked => { root.confirm-close(true); } }
                     Button { text: "取消"; clicked => { root.confirm-close(false); } }
+                }
+            }
+        }
+    }
+
+    // 设置页：全屏状态（S2–S4）：AI 配置表单（provider 预设、key 掩码输入、
+    // 模型名、代理）、脱敏 key 状态与保存
+    if root.settings-visible: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #f4f4f4;
+        settings-page := Rectangle {
+            width: parent.width;
+            height: parent.height;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "设置";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: #111;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { }
+                    close-settings-button := Button {
+                        text: "返回主界面";
+                        clicked => { root.close-settings(); }
+                    }
+                }
+                Text {
+                    text: "AI 配置";
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #374151;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: "服务商";
+                        font-size: 12px;
+                        color: #555;
+                        vertical-alignment: center;
+                    }
+                    for p in root.providers: Button {
+                        text: p.label;
+                        clicked => { root.settings-select-provider(p.id); }
+                    }
+                }
+                Text {
+                    text: "已选服务商：" + root.selected-provider-label;
+                    font-size: 11px;
+                    color: #1f2937;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "API Key";
+                        font-size: 12px;
+                        color: #555;
+                        vertical-alignment: center;
+                    }
+                    settings-key-input := LineEdit {
+                        input-type: InputType.password;
+                        placeholder-text: "输入 API key（加密保存在本机）";
+                        text <=> root.key-input;
+                        edited(text) => { root.settings-key-edited(text); }
+                    }
+                }
+                key-status-label := Text {
+                    text: "key 状态：" + root.key-status;
+                    font-size: 11px;
+                    color: #6b7280;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "模型名";
+                        font-size: 12px;
+                        color: #555;
+                        vertical-alignment: center;
+                    }
+                    settings-model-input := LineEdit {
+                        placeholder-text: "可选；留空用预设默认模型";
+                        text <=> root.model-input;
+                        edited(text) => { root.settings-model-edited(text); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "代理地址";
+                        font-size: 12px;
+                        color: #555;
+                        vertical-alignment: center;
+                    }
+                    settings-proxy-input := LineEdit {
+                        placeholder-text: "可选；如 http://127.0.0.1:7890";
+                        text <=> root.proxy-input;
+                        edited(text) => { root.settings-proxy-edited(text); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    save-settings-button := Button {
+                        text: "保存";
+                        clicked => { root.settings-save(); }
+                    }
+                }
+                settings-feedback-label := Text {
+                    visible: root.settings-feedback != "";
+                    text: root.settings-feedback;
+                    font-size: 11px;
+                    color: #166534;
                 }
             }
         }
