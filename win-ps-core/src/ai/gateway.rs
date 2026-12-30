@@ -14,6 +14,7 @@ use crate::ai::openai::OpenAiProvider;
 use crate::ai::provider::{
     with_request_retry, AiError, ChatMessage, ChatOptions, RequestFailureKind, SharedProvider,
 };
+use crate::cheatsheet::{search as cheat_search, CheatEntry};
 use crate::error::{CoreError, Result};
 use crate::keystore::ApiKeyStore;
 use crate::settings::AppSettings;
@@ -229,6 +230,14 @@ impl AiGateway {
             Err(AiError::StreamInterrupted { partial, .. }) => {
                 return Ok(GenerationOutcome::Interrupted { partial });
             }
+            Err(e) if e.fallback_eligible() => {
+                // AI 不可用（未配 key、断网、认证失败、配额不足、请求阶段的
+                // 超时与服务端错误）→ 自动回落本地速查库，标注本地模式（S7）
+                return Ok(GenerationOutcome::Local(LocalGeneration {
+                    query: request.to_string(),
+                    entries: cheat_search(request).into_iter().map(|m| m.entry).collect(),
+                }));
+            }
             Err(e) => return Err(e),
         };
         match parse_generated_command(&text) {
@@ -307,8 +316,19 @@ fn ai_error_to_core(e: AiError) -> CoreError {
 pub enum GenerationOutcome {
     /// AI 结构化生成成功。
     Ai(GeneratedCommand),
+    /// AI 不可用（请求阶段失败）→ 本地速查库结果，标注本地模式（S7）。
+    Local(LocalGeneration),
     /// 流式中断：保留已收内容，走重试入口（不回落，S7 口径）。
     Interrupted { partial: String },
+}
+
+/// 本地模式生成结果：速查库检索命中（离线兜底）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalGeneration {
+    /// 原始中文需求。
+    pub query: String,
+    /// 命中的速查库条目（命中关键词更长者在前；可能为空 = 库中无匹配）。
+    pub entries: Vec<&'static CheatEntry>,
 }
 
 /// AI 生成的命令卡片数据（design：命令、解释段落数组、风险标签）。

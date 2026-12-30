@@ -6,6 +6,7 @@
 //! 命令历史持久化（SQLite）。会话状态只归内核，AI 层与 UI 只读查询。
 
 pub mod ai;
+pub mod cheatsheet;
 pub mod classify;
 pub mod diagnose;
 pub mod encoding;
@@ -24,6 +25,7 @@ pub use ai::{
     with_request_retry, AiError, ChatMessage, ChatOptions, ChatRole, OpenAiProvider, Provider,
     RequestFailureKind, SharedProvider,
 };
+pub use cheatsheet::{CheatEntry, CheatMatch, LOCAL_MODE_LABEL};
 pub use classify::{classify, Classification, RiskLevel};
 pub use diagnose::{route_diagnosis, LocalDiagnosis, RoutedDiagnosis};
 pub use encoding::{decode_output, UTF8_FORCE_PREFIX};

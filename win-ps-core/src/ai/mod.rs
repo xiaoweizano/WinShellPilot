@@ -14,7 +14,7 @@ pub use claude::ClaudeProvider;
 pub use gateway::{
     command_system_prompt, provider_preset, AiDiagnosis, AiGateway, CommandSegment,
     DiagnosisInput, DiagnosisOutcome, FixCommand, GatewayConfig, GeneratedCommand,
-    GenerationOutcome, ProviderKind, ProviderPreset, PROVIDER_PRESETS,
+    GenerationOutcome, LocalGeneration, ProviderKind, ProviderPreset, PROVIDER_PRESETS,
 };
 pub use openai::OpenAiProvider;
 pub use provider::{
