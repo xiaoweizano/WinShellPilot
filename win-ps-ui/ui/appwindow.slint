@@ -32,6 +32,12 @@ export struct OutputRowData {
     rows: [TableRowData],
 }
 
+export struct SuggestionItemData {
+    text: string,
+    description: string,
+    detail: string,
+}
+
 // ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
 
 export component AppWindow inherits Window {
@@ -52,6 +58,9 @@ export component AppWindow inherits Window {
     in property <bool> confirm-visible;
     in property <string> confirm-consequence;
     in property <string> confirm-risk-label;
+    in property <[SuggestionItemData]> suggestions;
+    in property <int> suggestion-index;
+    in property <bool> suggestions-visible;
 
     callback submit-input();
     callback toggle-mode();
@@ -60,6 +69,7 @@ export component AppWindow inherits Window {
     callback confirm-execute();
     callback cancel-execute();
     callback input-edited(string);
+    callback suggestion-select(int);
 
     in property <string> generating-hint;
 
@@ -274,6 +284,57 @@ export component AppWindow inherits Window {
                             placeholder-text: root.command-mode ? "输入命令，Enter 执行" : "用中文描述你想做的事";
                             accepted => { root.submit-input(); }
                             edited(text) => { root.input-edited(text); }
+                        }
+                    }
+                    // 智能提示弹出层（命令模式输入前缀时，向上弹出）
+                    Rectangle {
+                        visible: root.suggestions-visible && root.suggestions.length > 0;
+                        x: 8px;
+                        y: -min(root.suggestions.length * 30px + 8px, 224px);
+                        width: parent.width - 16px;
+                        height: min(root.suggestions.length * 30px + 8px, 224px);
+                        background: white;
+                        border-width: 1px;
+                        border-color: #ccc;
+                        border-radius: 6px;
+                        clip: false;
+                        ListView {
+                            for item[i] in suggestions: Rectangle {
+                                height: 30px;
+                                background: i == root.suggestion-index ? #dbeafe : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: item.text;
+                                        font-family: "Consolas";
+                                        font-size: 12px;
+                                        color: #111;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: item.description;
+                                        font-size: 11px;
+                                        color: #6b7280;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        visible: item.detail != "";
+                                        text: item.detail;
+                                        font-family: "Consolas";
+                                        font-size: 10px;
+                                        color: #9ca3af;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                TouchArea {
+                                    clicked => { root.suggestion-select(i); }
+                                }
+                            }
                         }
                     }
                 }

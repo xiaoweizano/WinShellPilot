@@ -39,10 +39,20 @@ fn main() {
     };
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    // 智能提示数据源（D1：签名库 + 外部工具 + 历史，毫秒级离线可用）
+    let suggest_store = Arc::new(win_ps_core::HistoryStore::open_default().unwrap_or_else(|_| {
+        win_ps_core::HistoryStore::open(&std::env::temp_dir().join("wsp-suggest-fallback.db"))
+            .expect("提示历史库打开失败")
+    }));
+    let suggest_source: Arc<dyn win_ps_ui::SuggestSource> = Arc::new(win_ps_ui::CoreSuggestSource {
+        history: suggest_store,
+        shell_path: engine.shell_info().path.clone(),
+    });
     let config = win_ps_ui::ControllerConfig {
         engine: Arc::new(engine),
         gateway: Arc::new(gateway),
         runtime: runtime.handle().clone(),
+        suggest_source,
     };
     let controller = Arc::new(win_ps_ui::Controller::new(config));
     controller.new_tab();
@@ -81,15 +91,27 @@ fn main() {
             let Some(app) = weak_input.upgrade() else {
                 return;
             };
-            // 输入文本在 edited 回调中同步进控制器；此处只触发分发
             let _ = &app;
-            controller.submit_input();
+            // 候选可见时 Enter 先采纳补全（proposal：先补全到输入框再回车）
+            if !controller.active_suggestions().is_empty()
+                && matches!(controller.mode(), win_ps_ui::InputMode::Command)
+            {
+                controller.suggestion_commit();
+            } else {
+                controller.submit_input();
+            }
         });
     }
     {
         let controller = Arc::clone(&controller);
         app.on_input_edited(move |text| {
-            controller.set_input_text(text.to_string());
+            controller.input_changed(&text);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_suggestion_select(move |index| {
+            controller.suggestion_select(index as usize);
         });
     }
     {
@@ -228,6 +250,22 @@ fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
     app.set_command_mode(matches!(controller.mode(), win_ps_ui::InputMode::Command));
     app.set_input_text(controller.input_text().into());
     app.set_generating_hint(if tab.generating { "AI 生成中…".into() } else { String::new().into() });
+    // 智能提示弹层（命令模式且候选非空时可见）
+    let suggestions = controller.active_suggestions();
+    app.set_suggestions_visible(
+        matches!(controller.mode(), win_ps_ui::InputMode::Command) && !suggestions.is_empty(),
+    );
+    app.set_suggestions(ModelRc::new(VecModel::from(
+        suggestions
+            .iter()
+            .map(|item| SuggestionItemData {
+                text: item.text.clone().into(),
+                description: item.description.clone().into(),
+                detail: item.detail.clone().into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    app.set_suggestion_index(controller.active_suggestion_index() as i32);
     let mode_hint = match controller.mode() {
         win_ps_ui::InputMode::Ai => "Enter 交给 AI",
         win_ps_ui::InputMode::Command => "Enter 经安全闸门执行",

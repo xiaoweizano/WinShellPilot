@@ -5,9 +5,10 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use common::{make_controller, wait_for};
+use common::{make_controller, make_controller_with_suggest, wait_for};
 use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::history::CommandSource;
 use win_ps_ui::{CardStatus, OutputPhase};
@@ -125,6 +126,110 @@ async fn s2_execution_failure_shows_exit_status() {
         controller.active_tab().unwrap().output_phase.label(),
         "命令失败（退出码 5）"
     );
+}
+
+/// S3 THEN：在「命令」模式下输入命令前缀，弹出含匹配命令、中文说明与
+/// 参数提示的候选列表；选择后补全到输入框并收起弹层。
+#[tokio::test]
+async fn s3_suggestions_pop_up_and_complete() {
+    use win_ps_ui::InputMode;
+
+    let mock_source = common::MockSuggestSource::new(vec![
+        win_ps_ui::SuggestionItem {
+            text: "Get-Process".into(),
+            description: "获取正在运行的进程列表".into(),
+            detail: "-Name <System.String[]>".into(),
+        },
+        win_ps_ui::SuggestionItem {
+            text: "Get-Pro -x".into(),
+            description: "测试第二候选".into(),
+            detail: String::new(),
+        },
+    ]);
+    let (controller, _mock) = make_controller_with_suggest(vec![], mock_source.clone());
+
+    controller.set_mode(InputMode::Command);
+    controller.input_changed("Get-Proc");
+    // 防抖（150ms）后弹出候选
+    wait_for(Duration::from_secs(10), || {
+        !controller.active_suggestions().is_empty()
+    })
+    .await;
+    let suggestions = controller.active_suggestions();
+    assert_eq!(suggestions[0].text, "Get-Process");
+    assert!(!suggestions[0].description.is_empty(), "候选必须带中文说明");
+    assert!(!suggestions[0].detail.is_empty(), "候选带参数提示");
+    assert_eq!(controller.active_suggestion_index(), 0);
+
+    // 键盘选择：向下移动一格
+    controller.suggestion_move(1);
+    assert_eq!(controller.active_suggestion_index(), 1);
+    // 回环：再向上回到第一个
+    controller.suggestion_move(-1);
+    assert_eq!(controller.active_suggestion_index(), 0);
+
+    // 采纳：补全到输入框并收起弹层
+    controller.suggestion_commit();
+    assert_eq!(controller.input_text(), "Get-Process", "选择后补全到输入框");
+    assert!(
+        controller.active_suggestions().is_empty(),
+        "采纳后弹层应收起"
+    );
+}
+
+/// S3 补充（防抖）：连续输入时只对最后一次输入发起查询（更早的查询作废）。
+#[tokio::test]
+async fn s3_suggestions_debounce_collapses_rapid_input() {
+    use win_ps_ui::InputMode;
+
+    let mock_source = common::MockSuggestSource::new(vec![win_ps_ui::SuggestionItem {
+        text: "Get-Process".into(),
+        description: "获取正在运行的进程列表".into(),
+        detail: String::new(),
+    }]);
+    let (controller, _mock) = make_controller_with_suggest(vec![], mock_source.clone());
+
+    controller.set_mode(InputMode::Command);
+    // 连续两次输入（间隔远小于防抖窗口）：第一次查询应被作废
+    controller.input_changed("Get-Proc");
+    controller.input_changed("Get-Pro");
+    wait_for(Duration::from_secs(10), || {
+        !controller.active_suggestions().is_empty()
+    })
+    .await;
+    assert_eq!(
+        mock_source.last_prefix(),
+        "Get-Pro",
+        "防抖后应只对最后一次输入发起查询"
+    );
+}
+
+/// S3 补充（生产数据源）：CoreSuggestSource 对命令名前缀返回真实签名候选
+///（命令名 + 中文说明 + 参数提示，经 Get-Command/Get-Help 动态查询）。
+#[tokio::test]
+async fn s3_core_source_signature_candidates() {
+    use win_ps_ui::{CoreSuggestSource, SuggestSource};
+
+    let dir = common::temp_dir("suggest-core");
+    let history = Arc::new(
+        win_ps_core::HistoryStore::open(&dir.join("history.db")).expect("history store"),
+    );
+    let shell = win_ps_core::resolve_shell_from_env().expect("shell must resolve");
+    let source = CoreSuggestSource {
+        history,
+        shell_path: shell.path,
+    };
+
+    let candidates = source.candidates("Get-Proc").await;
+    let hit = candidates
+        .iter()
+        .find(|item| item.text == "Get-Process")
+        .expect("Get-Proc 前缀应命中 Get-Process 签名候选");
+    assert!(
+        hit.description.contains("进程"),
+        "签名候选须带中文说明（常用命令本地映射）：{hit:?}"
+    );
+    assert!(!hit.detail.is_empty(), "签名候选须带参数提示：{hit:?}");
 }
 
 /// S10 THEN：模式切换决定 Enter 行为——「AI 需求」模式回车进入 AI 生成命令

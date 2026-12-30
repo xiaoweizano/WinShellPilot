@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
 use win_ps_core::ai::gateway::{AiGateway, GenerationOutcome};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
@@ -168,13 +169,22 @@ pub struct TabState {
     /// 有执行中任务（关闭标签确认的依据，S7）。
     pub executing: bool,
     pub pending_execution: Option<PendingExec>,
+    /// 智能提示候选（命令模式输入防抖后填充，S3）。
+    pub suggestions: Vec<SuggestionItem>,
+    /// 当前选中的候选下标（键盘/点击选择）。
+    pub suggestion_index: usize,
 }
+
+/// 提示防抖间隔（输入停顿后经此间隔才查询候选，毫秒级且离线可用）。
+const SUGGEST_DEBOUNCE_MS: u64 = 150;
 
 /// 控制器装配配置。
 pub struct ControllerConfig {
     pub engine: Arc<CoreEngine>,
     pub gateway: Arc<AiGateway>,
     pub runtime: tokio::runtime::Handle,
+    /// 智能提示数据源（生产用 CoreSuggestSource，测试可注入 mock）。
+    pub suggest_source: Arc<dyn SuggestSource>,
 }
 
 /// Rust 控制器：状态归它，UI 只读快照与回调。
@@ -182,6 +192,7 @@ pub struct Controller {
     inner: Arc<Mutex<Inner>>,
     engine: Arc<CoreEngine>,
     gateway: Arc<AiGateway>,
+    suggest_source: Arc<dyn SuggestSource>,
     runtime: tokio::runtime::Handle,
 }
 
@@ -195,6 +206,8 @@ struct Inner {
     /// 代次防止旧执行收尾时误删新执行的句柄）。
     executors: HashMap<usize, (u64, Aborter)>,
     executor_seq: u64,
+    /// 提示查询请求代号（防抖取消旧查询用）。
+    suggest_seq: u64,
     listeners: Vec<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -222,10 +235,12 @@ impl Controller {
                 next_card_id: 0,
                 executors: HashMap::new(),
                 executor_seq: 0,
+                suggest_seq: 0,
                 listeners: Vec::new(),
             })),
             engine: config.engine,
             gateway: config.gateway,
+            suggest_source: config.suggest_source,
             runtime: config.runtime,
         }
     }
@@ -251,6 +266,111 @@ impl Controller {
 
     pub fn set_input_text(&self, text: impl Into<String>) {
         apply(&self.inner, |g| g.input_text = text.into());
+    }
+
+    // ---------- 智能提示（任务 3.1，S3） ----------
+
+    /// 输入变化（命令模式下防抖查询提示候选；AI 模式收起弹层）。
+    pub fn input_changed(&self, text: &str) {
+        self.set_input_text(text);
+        if self.mode() != InputMode::Command || text.trim().is_empty() {
+            apply(&self.inner, |g| {
+                if let Some(tab) = g.tabs.get_mut(g.active) {
+                    tab.suggestions.clear();
+                    tab.suggestion_index = 0;
+                }
+            });
+            return;
+        }
+        let prefix = text.trim().to_string();
+        let generation = {
+            let mut g = self.inner.lock().expect("controller lock");
+            g.suggest_seq += 1;
+            g.suggest_seq
+        };
+        let source = Arc::clone(&self.suggest_source);
+        let inner = Arc::clone(&self.inner);
+        self.runtime.spawn(async move {
+            // 防抖：停顿超过 SUGGEST_DEBOUNCE_MS 且无更新输入才查询
+            tokio::time::sleep(std::time::Duration::from_millis(SUGGEST_DEBOUNCE_MS)).await;
+            if inner.lock().expect("controller lock").suggest_seq != generation {
+                return; // 已有更新的输入，本次作废
+            }
+            let items = source.candidates(&prefix).await;
+            if inner.lock().expect("controller lock").suggest_seq != generation {
+                return;
+            }
+            apply(&inner, |g| {
+                let Some(tab) = g.tabs.get_mut(g.active) else {
+                    return;
+                };
+                tab.suggestions = items;
+                tab.suggestion_index = 0;
+            });
+        });
+    }
+
+    /// 键盘/点击选择候选（上下移动；循环）。
+    pub fn suggestion_move(&self, delta: isize) {
+        apply(&self.inner, |g| {
+            let Some(tab) = g.tabs.get_mut(g.active) else {
+                return;
+            };
+            let count = tab.suggestions.len();
+            if count == 0 {
+                return;
+            }
+            let current = tab.suggestion_index as isize;
+            let next = (current + delta).rem_euclid(count as isize);
+            tab.suggestion_index = next as usize;
+        });
+    }
+
+    /// 采纳选中候选：补全到输入框并收起弹层（先补全再回车，S3）。
+    pub fn suggestion_commit(&self) {
+        let selected = {
+            let mut g = self.inner.lock().expect("controller lock");
+            let active = g.active;
+            let tab = g.tabs.get_mut(active);
+            match tab {
+                Some(t) if !t.suggestions.is_empty() => {
+                    let item = t.suggestions[t.suggestion_index.min(t.suggestions.len() - 1)].clone();
+                    t.suggestions.clear();
+                    t.suggestion_index = 0;
+                    Some(item)
+                }
+                _ => None,
+            }
+        };
+        if let Some(item) = selected {
+            self.set_input_text(item.text);
+        }
+    }
+
+    /// 点击指定候选（等价采纳该候选）。
+    pub fn suggestion_select(&self, index: usize) {
+        apply(&self.inner, |g| {
+            if let Some(tab) = g.tabs.get_mut(g.active) {
+                tab.suggestion_index = index;
+            }
+        });
+        self.suggestion_commit();
+    }
+
+    /// 当前标签的提示候选快照（绑定层与测试用）。
+    /// 注意：std Mutex 不可重入，锁内用局部 active 访问，不得嵌套调 active_index()。
+    pub fn active_suggestions(&self) -> Vec<SuggestionItem> {
+        let g = self.inner.lock().expect("controller lock");
+        g.tabs
+            .get(g.active)
+            .map(|t| t.suggestions.clone())
+            .unwrap_or_default()
+    }
+
+    /// 当前选中的候选下标。
+    pub fn active_suggestion_index(&self) -> usize {
+        let g = self.inner.lock().expect("controller lock");
+        g.tabs.get(g.active).map(|t| t.suggestion_index).unwrap_or(0)
     }
 
     pub fn active_index(&self) -> usize {
@@ -291,6 +411,8 @@ impl Controller {
                 last_ai_request: None,
                 executing: false,
                 pending_execution: None,
+                suggestions: Vec::new(),
+                suggestion_index: 0,
             });
             g.active = g.tabs.len() - 1;
         });

@@ -11,6 +11,7 @@ use std::time::Duration;
 use win_ps_core::ai::gateway::AiGateway;
 use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, Provider};
 use win_ps_core::shell::ShellExecutable;
+use win_ps_ui::suggest::{SuggestSource, SuggestionItem};
 use win_ps_ui::{Controller, ControllerConfig};
 
 /// 脚本化 mock provider：按脚本逐次返回（增量序列或错误），并记录每次收到的
@@ -100,9 +101,45 @@ fn cached_shell() -> ShellExecutable {
         .clone()
 }
 
-/// 装配测试控制器：真执行内核（临时历史库）+ mock AI 网关；已建一个标签。
+/// 可注入提示源：记录调用前缀（防抖断言用），按脚本/固定候选返回。
+pub struct MockSuggestSource {
+    pub candidates: Vec<SuggestionItem>,
+    pub calls: Mutex<Vec<String>>,
+}
+
+impl MockSuggestSource {
+    pub fn new(candidates: Vec<SuggestionItem>) -> Arc<Self> {
+        Arc::new(Self {
+            candidates,
+            calls: Mutex::new(Vec::new()),
+        })
+    }
+
+    pub fn last_prefix(&self) -> String {
+        self.calls.lock().unwrap().last().cloned().unwrap_or_default()
+    }
+}
+
+impl SuggestSource for MockSuggestSource {
+    fn candidates(&self, prefix: &str) -> BoxFuture<'_, Vec<SuggestionItem>> {
+        self.calls.lock().unwrap().push(prefix.to_string());
+        let candidates = self.candidates.clone();
+        Box::pin(async move { candidates })
+    }
+}
+
+/// 装配测试控制器：真执行内核（临时历史库）+ mock AI 网关 + mock 提示源；
+/// 已建一个标签。
 pub fn make_controller(
     script: Vec<Result<Vec<String>, AiError>>,
+) -> (Arc<Controller>, Arc<MockProvider>) {
+    make_controller_with_suggest(script, MockSuggestSource::new(vec![]))
+}
+
+/// 装配测试控制器并注入指定提示源。
+pub fn make_controller_with_suggest(
+    script: Vec<Result<Vec<String>, AiError>>,
+    suggest_source: Arc<MockSuggestSource>,
 ) -> (Arc<Controller>, Arc<MockProvider>) {
     let dir = temp_dir("controller");
     let history = Arc::new(
@@ -114,6 +151,7 @@ pub fn make_controller(
         engine,
         gateway: Arc::new(gateway),
         runtime: tokio::runtime::Handle::current(),
+        suggest_source,
     }));
     controller.new_tab();
     (controller, mock)
