@@ -9,5 +9,9 @@ win-ps-core = { path = "../win-ps-core" }
 slint = "1"
 tokio = { workspace = true }
 
+[dev-dependencies]
+# Slint 无头测试后端：集成测试直接驱动真实主窗口（点击/按键元素、属性断言）
+i-slint-backend-testing = "1.19.1"
+
 [build-dependencies]
 slint-build = "1"
