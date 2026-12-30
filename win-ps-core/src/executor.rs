@@ -102,7 +102,7 @@ impl ExecutionHandle {
         }
         let mut child = self.child.lock().await;
         if matches!(child.try_wait(), Ok(None)) {
-            child.start_kill();
+            let _ = child.start_kill();
         }
     }
 

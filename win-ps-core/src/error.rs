@@ -9,6 +9,7 @@ pub enum CoreError {
     /// 找到了候选可执行文件但启动验证失败（例如 PATH 里的 pwsh.exe 已损坏）。
     ShellNotVerified(String),
     Io(std::io::Error),
+    Sql(rusqlite::Error),
     /// 调用方传入的请求不合法（空命令、非法内部探测名等）。
     InvalidRequest(String),
     /// 执行管线错误（非命令本身的失败退出）。
@@ -23,6 +24,7 @@ impl fmt::Display for CoreError {
                 write!(f, "候选 PowerShell 启动验证失败：{path}")
             }
             CoreError::Io(e) => write!(f, "IO 错误：{e}"),
+            CoreError::Sql(e) => write!(f, "SQLite 错误：{e}"),
             CoreError::InvalidRequest(msg) => write!(f, "非法请求：{msg}"),
             CoreError::Execution(msg) => write!(f, "执行错误：{msg}"),
         }
@@ -33,6 +35,7 @@ impl std::error::Error for CoreError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             CoreError::Io(e) => Some(e),
+            CoreError::Sql(e) => Some(e),
             _ => None,
         }
     }
@@ -41,6 +44,12 @@ impl std::error::Error for CoreError {
 impl From<std::io::Error> for CoreError {
     fn from(e: std::io::Error) -> Self {
         CoreError::Io(e)
+    }
+}
+
+impl From<rusqlite::Error> for CoreError {
+    fn from(e: rusqlite::Error) -> Self {
+        CoreError::Sql(e)
     }
 }
 

@@ -8,6 +8,7 @@
 pub mod encoding;
 pub mod error;
 pub mod executor;
+pub mod history;
 pub mod probe;
 pub mod session;
 pub mod shell;
@@ -17,6 +18,9 @@ pub use error::{CoreError, Result};
 pub use executor::{
     spawn_execution, ExecutionHandle, ExecutionMeta, ExecutionResult, ExecEvent, SpawnSpec,
     StreamKind,
+};
+pub use history::{
+    CommandSource, ExecutionStatus, HistoryEntry, HistoryStore, NewHistoryEntry,
 };
 pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
