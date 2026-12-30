@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::controller::{risk_label, Controller, InputMode};
+use crate::controller::{risk_label, CardStatus, Controller, InputMode};
 
 slint::include_modules!();
 
@@ -149,7 +149,8 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
                     .map(|tag| SharedString::from(tag.clone()))
                     .collect::<Vec<_>>(),
             )),
-            status: card.status.label().into(),
+            status: card_status_kind(card.status),
+            status_label: card.status.label().into(),
             local_mode: card.local_mode,
             partial: card.partial.clone().into(),
         })
@@ -168,13 +169,13 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
             .iter()
             .map(|row| match row {
                 OutputRow::Text(text) => OutputRowData {
-                    kind: "text".into(),
+                    kind: OutputRowKind::Text,
                     text: text.clone().into(),
                     headers: ModelRc::default(),
                     rows: ModelRc::default(),
                 },
                 OutputRow::Table(table) => OutputRowData {
-                    kind: "table".into(),
+                    kind: OutputRowKind::Table,
                     text: "".into(),
                     headers: ModelRc::new(VecModel::from(
                         table
@@ -296,4 +297,17 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
     app.set_mode_hint(mode_hint.into());
     // 本地模式标注引用核心常量（不在界面写死字面量）
     app.set_local_mode_label(win_ps_core::LOCAL_MODE_LABEL.into());
+}
+
+/// 卡片执行状态 → Slint 导出枚举（界面行为按枚举判断，不靠中文文案对齐）。
+fn card_status_kind(status: CardStatus) -> CardStatusKind {
+    match status {
+        CardStatus::Ready => CardStatusKind::Ready,
+        CardStatus::AwaitingConfirmation => CardStatusKind::AwaitingConfirmation,
+        CardStatus::Executing => CardStatusKind::Executing,
+        CardStatus::Succeeded => CardStatusKind::Succeeded,
+        CardStatus::Failed => CardStatusKind::Failed,
+        CardStatus::Aborted => CardStatusKind::Aborted,
+        CardStatus::Interrupted => CardStatusKind::Interrupted,
+    }
 }

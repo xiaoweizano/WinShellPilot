@@ -7,11 +7,22 @@ export struct SegmentData {
     explanation: string,
 }
 
+export enum CardStatusKind {
+    ready,
+    awaiting-confirmation,
+    executing,
+    succeeded,
+    failed,
+    aborted,
+    interrupted,
+}
+
 export struct CardData {
     command: string,
     segments: [SegmentData],
     risk-tags: [string],
-    status: string,
+    status: CardStatusKind,
+    status-label: string,
     local-mode: bool,
     partial: string,
 }
@@ -25,8 +36,13 @@ export struct TableRowData {
     cells: [string],
 }
 
+export enum OutputRowKind {
+    text,
+    table,
+}
+
 export struct OutputRowData {
-    kind: string,
+    kind: OutputRowKind,
     text: string,
     headers: [string],
     rows: [TableRowData],
@@ -186,7 +202,7 @@ export component AppWindow inherits Window {
                                             vertical-alignment: center;
                                         }
                                         Text {
-                                            text: card.status;
+                                            text: card.status-label;
                                             font-size: 10px;
                                             color: #6b7280;
                                             vertical-alignment: center;
@@ -249,7 +265,7 @@ export component AppWindow inherits Window {
                                         alignment: start;
                                         Button {
                                             text: "执行";
-                                            enabled: card.status == "待执行" || card.status == "执行失败" || card.status == "已中止";
+                                            enabled: card.status == CardStatusKind.ready || card.status == CardStatusKind.failed || card.status == CardStatusKind.aborted;
                                             clicked => { root.execute-card(i); }
                                         }
                                     }
@@ -356,7 +372,7 @@ export component AppWindow inherits Window {
                                 for r in output-rows: VerticalLayout {
                                     spacing: 2px;
                                     HorizontalLayout {
-                                        visible: r.kind == "table";
+                                        visible: r.kind == OutputRowKind.table;
                                         spacing: 16px;
                                         for h in r.headers: Text {
                                             text: h;
@@ -367,7 +383,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     for row in r.rows: HorizontalLayout {
-                                        visible: r.kind == "table";
+                                        visible: r.kind == OutputRowKind.table;
                                         spacing: 16px;
                                         for cell in row.cells: Text {
                                             text: cell;
@@ -377,7 +393,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     Text {
-                                        visible: r.kind != "table";
+                                        visible: r.kind != OutputRowKind.table;
                                         text: r.text;
                                         font-family: "Consolas";
                                         font-size: 12px;
