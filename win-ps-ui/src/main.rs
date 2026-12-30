@@ -116,6 +116,12 @@ fn main() {
     }
     {
         let controller = Arc::clone(&controller);
+        app.on_execute_fix(move |index| {
+            controller.execute_fix(index as usize);
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
         app.on_execute_card(move |card_id| {
             controller.execute_card(card_id as u64);
         });
@@ -236,6 +242,32 @@ fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
             app.set_confirm_visible(false);
             app.set_confirm_consequence("".into());
             app.set_confirm_risk_label("".into());
+        }
+    }
+    // 失败诊断视图（S4/S11：不可用时不空卡片，显示提示与原因）
+    match &tab.diagnosis {
+        Some(diagnosis) => {
+            app.set_diagnosis_visible(true);
+            app.set_diagnosis_cause(diagnosis.cause.clone().into());
+            app.set_diagnosis_suggestion(diagnosis.suggestion.clone().into());
+            app.set_diagnosis_unavailable(diagnosis.unavailable);
+            app.set_diagnosis_fixes(ModelRc::new(VecModel::from(
+                diagnosis
+                    .fixes
+                    .iter()
+                    .map(|fix| FixData {
+                        command: fix.command.clone().into(),
+                        explanation: fix.explanation.clone().into(),
+                    })
+                    .collect::<Vec<_>>(),
+            )));
+        }
+        None => {
+            app.set_diagnosis_visible(false);
+            app.set_diagnosis_cause("".into());
+            app.set_diagnosis_suggestion("".into());
+            app.set_diagnosis_unavailable(false);
+            app.set_diagnosis_fixes(ModelRc::default());
         }
     }
     app.set_history_entries(ModelRc::new(VecModel::from(

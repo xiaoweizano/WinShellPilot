@@ -38,6 +38,11 @@ export struct SuggestionItemData {
     detail: string,
 }
 
+export struct FixData {
+    command: string,
+    explanation: string,
+}
+
 // ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
 
 export component AppWindow inherits Window {
@@ -61,6 +66,11 @@ export component AppWindow inherits Window {
     in property <[SuggestionItemData]> suggestions;
     in property <int> suggestion-index;
     in property <bool> suggestions-visible;
+    in property <string> diagnosis-cause;
+    in property <string> diagnosis-suggestion;
+    in property <bool> diagnosis-unavailable;
+    in property <bool> diagnosis-visible;
+    in property <[FixData]> diagnosis-fixes;
 
     callback submit-input();
     callback toggle-mode();
@@ -70,6 +80,7 @@ export component AppWindow inherits Window {
     callback cancel-execute();
     callback input-edited(string);
     callback suggestion-select(int);
+    callback execute-fix(int);
 
     in property <string> generating-hint;
 
@@ -181,6 +192,67 @@ export component AppWindow inherits Window {
                             text: root.generating-hint;
                             font-size: 11px;
                             color: #666;
+                        }
+                        // 失败诊断（S4/S11）：本地秒级优先；AI 不可用显示提示
+                        Rectangle {
+                            visible: root.diagnosis-visible;
+                            background: #fff7ed;
+                            border-width: 1px;
+                            border-color: #f59e0b;
+                            border-radius: 6px;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 4px;
+                                Text {
+                                    text: root.diagnosis-unavailable ? "AI 诊断不可用（可在设置中检查 API 配置）" : "失败原因";
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    color: root.diagnosis-unavailable ? #92400e : #b91c1c;
+                                }
+                                Text {
+                                    text: root.diagnosis-cause;
+                                    font-size: 12px;
+                                    color: #1f2937;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    visible: root.diagnosis-suggestion != "";
+                                    text: root.diagnosis-suggestion;
+                                    font-size: 11px;
+                                    color: #6b7280;
+                                    wrap: word-wrap;
+                                }
+                                // 修复命令待确认卡片：不自动执行，点击后同走闸门
+                                for fix[i] in diagnosis-fixes: HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        background: #fef3c7;
+                                        border-radius: 4px;
+                                        HorizontalLayout {
+                                            padding: 4px;
+                                            spacing: 8px;
+                                            Text {
+                                                text: fix.command;
+                                                font-family: "Consolas";
+                                                font-size: 12px;
+                                                color: #92400e;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: fix.explanation;
+                                                font-size: 11px;
+                                                color: #6b7280;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                    Button {
+                                        text: "执行修复";
+                                        clicked => { root.execute-fix(i); }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

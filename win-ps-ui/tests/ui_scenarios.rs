@@ -232,6 +232,122 @@ async fn s3_core_source_signature_candidates() {
     assert!(!hit.detail.is_empty(), "签名候选须带参数提示：{hit:?}");
 }
 
+/// AI 诊断 JSON 响应（与 core parse_ai_diagnosis 同形）。
+const GOOD_DIAGNOSE_JSON: &str = r#"{"cause":"命令以退出码 7 结束，表示执行失败。","fix_commands":[{"command":"Write-Output 'fix applied'","explanation":"验证修复命令执行"}]}"#;
+
+/// S4 THEN：命令执行失败后自动显示诊断卡片（失败原因 + 修复命令），
+/// 修复命令以待确认卡片呈现、不自动执行，点击后同走闸门执行。
+#[tokio::test]
+async fn s4_failure_shows_diagnosis_with_fix_commands() {
+    let (controller, _mock) = make_controller(vec![Ok(vec![GOOD_DIAGNOSE_JSON.to_string()])]);
+
+    // exit 不在安全白名单（fail-safe 需确认），已确认执行以触发失败路径
+    controller.execute_command("exit 7", CommandSource::User, true, None);
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .active_tab()
+            .map(|t| t.diagnosis.is_some())
+            .unwrap_or(false)
+    })
+    .await;
+
+    let diagnosis = controller
+        .active_tab()
+        .unwrap()
+        .diagnosis
+        .clone()
+        .expect("失败后应出现诊断");
+    assert!(!diagnosis.cause.is_empty(), "AI 诊断应有中文原因：{diagnosis:?}");
+    assert!(!diagnosis.unavailable);
+    assert_eq!(diagnosis.fixes.len(), 1);
+    assert_eq!(diagnosis.fixes[0].command, "Write-Output 'fix applied'");
+
+    // 修复命令点击执行：不自动执行，点击后同走闸门（普通命令直接执行）
+    controller.execute_fix(0);
+    wait_for(Duration::from_secs(30), || {
+        matches!(
+            controller.active_tab().map(|t| t.output_phase.clone()),
+            Some(OutputPhase::Succeeded)
+        )
+    })
+    .await;
+    assert!(
+        controller
+            .active_tab()
+            .unwrap()
+            .output_lines
+            .iter()
+            .any(|l| l.contains("fix applied")),
+        "修复命令执行成功并显示输出"
+    );
+}
+
+/// S4 补充（本地规则秒级优先）：权限类报错命中本地规则，不调用 AI。
+#[tokio::test]
+async fn s4_local_diagnosis_hits_without_ai() {
+    let (controller, _mock) = make_controller(vec![]);
+
+    controller.execute_command(
+        "Write-Error '拒绝访问 x'; exit 7",
+        CommandSource::User,
+        true,
+        None,
+    );
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .active_tab()
+            .map(|t| t.diagnosis.is_some())
+            .unwrap_or(false)
+    })
+    .await;
+
+    let diagnosis = controller
+        .active_tab()
+        .unwrap()
+        .diagnosis
+        .clone()
+        .expect("本地规则应命中");
+    assert!(
+        diagnosis.cause.contains("权限"),
+        "本地权限规则命中：{diagnosis:?}"
+    );
+    assert!(!diagnosis.unavailable);
+    assert!(diagnosis.fixes.is_empty(), "本地权限诊断无修复命令");
+}
+
+/// S11 THEN：AI 诊断不可用（请求失败）时显示「AI 诊断不可用」提示，
+/// 不出现空白诊断卡片。
+#[tokio::test]
+async fn s11_unavailable_diagnosis_shows_hint() {
+    let (controller, _mock) = make_controller(vec![Err(AiError::RequestFailed {
+        kind: RequestFailureKind::Auth,
+        message: "认证失败".into(),
+    })]);
+
+    // exit 不在安全白名单（fail-safe 需确认），已确认执行以触发失败路径
+    controller.execute_command("exit 7", CommandSource::User, true, None);
+    wait_for(Duration::from_secs(30), || {
+        controller
+            .active_tab()
+            .map(|t| t.diagnosis.is_some())
+            .unwrap_or(false)
+    })
+    .await;
+
+    let diagnosis = controller
+        .active_tab()
+        .unwrap()
+        .diagnosis
+        .clone()
+        .expect("不可用也应显示提示（不空卡片）");
+    assert!(
+        diagnosis.unavailable,
+        "AI 不可用应标记 unavailable：{diagnosis:?}"
+    );
+    assert!(diagnosis.cause.contains("AI 诊断不可用"));
+    assert!(diagnosis.fixes.is_empty(), "不可用时无修复命令");
+}
+
 /// S10 THEN：模式切换决定 Enter 行为——「AI 需求」模式回车进入 AI 生成命令
 /// 卡片；切到「命令」模式回车同一输入经安全闸门直接执行。
 #[tokio::test]

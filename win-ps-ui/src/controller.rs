@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
-use win_ps_core::ai::gateway::{AiGateway, GenerationOutcome};
+use win_ps_core::ai::gateway::{AiGateway, DiagnosisInput, GenerationOutcome};
+use win_ps_core::diagnose::{route_diagnosis, RoutedDiagnosis};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
 use win_ps_core::gate::{CoreEngine, ExecutionRequest};
 use win_ps_core::history::{CommandSource, ExecutionStatus, HistoryEntry};
@@ -148,6 +149,27 @@ pub struct PendingExec {
     pub consequence: String,
 }
 
+/// 一条修复命令建议（待确认卡片：不自动执行，点击后同走闸门，S4）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixSuggestion {
+    pub command: String,
+    pub explanation: String,
+}
+
+/// 失败诊断视图（S4/S11）：本地规则秒级优先；AI 兑底失败显示
+/// 「AI 诊断不可用」提示（不出空卡片）；流式中断保留已收内容待重试。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagnosisView {
+    /// 中文原因（不可用时为提示语）。
+    pub cause: String,
+    /// 中文建议/补充说明（不可用时为不可用原因，可空）。
+    pub suggestion: String,
+    /// AI 诊断不可用标记（显示「AI 诊断不可用」与设置入口提示）。
+    pub unavailable: bool,
+    /// 修复命令建议（待确认卡片）。
+    pub fixes: Vec<FixSuggestion>,
+}
+
 /// 一个标签页的 UI 状态。
 #[derive(Debug, Clone)]
 pub struct TabState {
@@ -173,6 +195,8 @@ pub struct TabState {
     pub suggestions: Vec<SuggestionItem>,
     /// 当前选中的候选下标（键盘/点击选择）。
     pub suggestion_index: usize,
+    /// 失败诊断（S4/S11：执行失败后填充；新执行开始时清空）。
+    pub diagnosis: Option<DiagnosisView>,
 }
 
 /// 提示防抖间隔（输入停顿后经此间隔才查询候选，毫秒级且离线可用）。
@@ -413,6 +437,7 @@ impl Controller {
                 pending_execution: None,
                 suggestions: Vec::new(),
                 suggestion_index: 0,
+                diagnosis: None,
             });
             g.active = g.tabs.len() - 1;
         });
@@ -554,6 +579,7 @@ impl Controller {
         };
         let inner = Arc::clone(&self.inner);
         let engine = Arc::clone(&self.engine);
+        let gateway = Arc::clone(&self.gateway);
         let req = ExecutionRequest {
             session_id,
             command: command.to_string(),
@@ -589,6 +615,17 @@ impl Controller {
                     clear_aborter(&inner, tab_index, generation);
                     if let Some(meta) = meta {
                         finish_streaming(&engine, &inner, tab_index, card_id, &meta);
+                        // S4/S11：失败（非中止）自动诊断——本地规则优先，AI 兑底；
+                        // 不可用时显示提示，不出空卡片。
+                        if !meta.aborted && meta.exit_code != Some(0) {
+                            spawn_diagnosis(
+                                &gateway,
+                                &inner,
+                                tab_index,
+                                &command_text,
+                                meta.exit_code,
+                            );
+                        }
                     }
                 }
                 Err(CoreError::ConfirmationRequired { level, consequence }) => {
@@ -676,6 +713,23 @@ impl Controller {
         };
         self.execute_command(&command, CommandSource::Ai, false, Some(card_id));
     }
+
+    /// 执行诊断给出的修复命令（S4）：待确认卡片呈现、不自动执行，点击后
+    /// 同走安全闸门（需确认及以上二次确认）。
+    pub fn execute_fix(&self, index: usize) {
+        let command = {
+            let g = self.inner.lock().expect("controller lock");
+            let active = g.active;
+            g.tabs
+                .get(active)
+                .and_then(|t| t.diagnosis.as_ref())
+                .and_then(|d| d.fixes.get(index))
+                .map(|f| f.command.clone())
+        };
+        if let Some(command) = command {
+            self.execute_command(&command, CommandSource::Ai, false, None);
+        }
+    }
 }
 
 // ---------- 状态落定（在 tokio 任务中调用；apply 保证锁外通知） ----------
@@ -686,6 +740,7 @@ fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_index: usize, command: &str, c
             return;
         };
         tab.pending_execution = None;
+        tab.diagnosis = None; // 新执行开始，清掉上一次的失败诊断
         tab.output_command = command.to_string();
         tab.output_lines.clear();
         tab.output_rows.clear();
@@ -749,6 +804,95 @@ fn finish_streaming(
         // 完成后刷新历史侧栏与工作目录展示（会话状态只读查询）
         refresh_history_locked(engine, tab);
         refresh_cwd_locked(engine, tab);
+    });
+}
+
+/// 发起失败诊断（S4/S11）：读输出区报错文本（stderr 行）→ route_diagnosis
+///（本地规则优先，AI 兑底）→ 写入标签诊断视图；不可用时显示提示不出空卡片。
+fn spawn_diagnosis(
+    gateway: &Arc<AiGateway>,
+    inner: &Arc<Mutex<Inner>>,
+    tab_index: usize,
+    command: &str,
+    exit_code: Option<i32>,
+) {
+    let (error_text, gateway) = {
+        let g = inner.lock().expect("controller lock");
+        let error_text = g
+            .tabs
+            .get(tab_index)
+            .map(|t| {
+                t.output_lines
+                    .iter()
+                    .filter(|l| l.starts_with("[stderr] "))
+                    .map(|l| l.trim_start_matches("[stderr] ").to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default();
+        (error_text, Arc::clone(gateway))
+    };
+    let inner = Arc::clone(inner);
+    let command = command.to_string();
+    tokio::spawn(async move {
+        let input = DiagnosisInput {
+            command,
+            exit_code,
+            error_text,
+        };
+        let view = match route_diagnosis(&gateway, &input).await {
+            RoutedDiagnosis::Local(local) => DiagnosisView {
+                cause: local.summary,
+                suggestion: match &local.similar_command {
+                    Some(sim) => format!("{} 建议改用：{}", local.suggestion, sim),
+                    None => local.suggestion.clone(),
+                },
+                unavailable: false,
+                fixes: local
+                    .similar_command
+                    .map(|sim| {
+                        vec![FixSuggestion {
+                            command: sim,
+                            explanation: "修正后的命令".into(),
+                        }]
+                    })
+                    .unwrap_or_default(),
+            },
+            RoutedDiagnosis::Ai(ai) => DiagnosisView {
+                cause: ai.cause,
+                suggestion: String::new(),
+                unavailable: false,
+                fixes: ai
+                    .fix_commands
+                    .into_iter()
+                    .map(|f| FixSuggestion {
+                        command: f.command,
+                        explanation: f.explanation,
+                    })
+                    .collect(),
+            },
+            RoutedDiagnosis::Unavailable { reason } => DiagnosisView {
+                cause: "AI 诊断不可用".into(),
+                suggestion: reason,
+                unavailable: true,
+                fixes: Vec::new(),
+            },
+            RoutedDiagnosis::Interrupted { partial } => DiagnosisView {
+                cause: "AI 诊断流式中断".into(),
+                suggestion: if partial.is_empty() {
+                    "已中断，可重试。".into()
+                } else {
+                    format!("已收到部分内容：{partial}")
+                },
+                unavailable: true,
+                fixes: Vec::new(),
+            },
+        };
+        apply(&inner, |g| {
+            if let Some(tab) = g.tabs.get_mut(tab_index) {
+                tab.diagnosis = Some(view);
+            }
+        });
     });
 }
 
