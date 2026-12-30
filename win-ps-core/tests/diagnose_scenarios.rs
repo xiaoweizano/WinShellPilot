@@ -1,65 +1,12 @@
 //! S11：本地规则命中时不调用 AI（专项回归）；本地规则未命中才回落 AI。
 //! （3.2 的 S8 拼写建议测试也在本文件。）
 
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+mod common;
 
-use win_ps_core::ai::gateway::{AiGateway, DiagnosisInput};
-use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, Provider, RequestFailureKind};
+use common::mock_gateway;
+use win_ps_core::ai::gateway::DiagnosisInput;
+use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::diagnose::{route_diagnosis, RoutedDiagnosis};
-
-/// 脚本化 mock provider：按脚本逐次返回，并记录每次调用（数量用于断言 AI 是否被发起）。
-struct MockProvider {
-    script: Mutex<VecDeque<Result<Vec<String>, AiError>>>,
-    calls: Mutex<Vec<Vec<ChatMessage>>>,
-}
-
-impl MockProvider {
-    fn new(script: Vec<Result<Vec<String>, AiError>>) -> Arc<Self> {
-        Arc::new(Self {
-            script: Mutex::new(script.into()),
-            calls: Mutex::new(Vec::new()),
-        })
-    }
-
-    fn call_count(&self) -> usize {
-        self.calls.lock().unwrap().len()
-    }
-}
-
-impl Provider for MockProvider {
-    fn name(&self) -> &'static str {
-        "mock"
-    }
-
-    fn chat_stream<'a>(
-        &'a self,
-        messages: &'a [ChatMessage],
-        _options: &'a ChatOptions,
-        on_delta: &'a mut (dyn FnMut(&str) + Send),
-    ) -> BoxFuture<'a, Result<String, AiError>> {
-        self.calls.lock().unwrap().push(messages.to_vec());
-        let item = self.script.lock().unwrap().pop_front();
-        Box::pin(async move {
-            match item {
-                Some(Ok(deltas)) => {
-                    for d in &deltas {
-                        on_delta(d);
-                    }
-                    Ok(deltas.concat())
-                }
-                Some(Err(e)) => Err(e),
-                None => panic!("mock 脚本耗尽（AI 不应被调用）"),
-            }
-        })
-    }
-}
-
-fn mock_gateway(script: Vec<Result<Vec<String>, AiError>>) -> (AiGateway, Arc<MockProvider>) {
-    let mock = MockProvider::new(script);
-    let gateway = AiGateway::from_provider(mock.clone(), "deepseek-chat");
-    (gateway, mock)
-}
 
 /// 合法的诊断输出（未命中本地规则的回落用）。
 const GOOD_DIAGNOSE_JSON: &str = r#"{"cause":"命令执行时内存不足，常见于递归目录过大","fix_commands":[{"command":"Get-ChildItem -Path C:\\ -Depth 1","explanation":"限制遍历深度，减少内存占用"}]}"#;

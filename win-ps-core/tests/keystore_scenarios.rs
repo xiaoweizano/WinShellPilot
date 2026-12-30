@@ -1,22 +1,9 @@
 //! S1：key 加密落盘且读回可用（基础回归）。
 
-use std::path::PathBuf;
+mod common;
 
+use common::temp_dir;
 use win_ps_core::keystore::{ApiKeyStore, StoredKey};
-
-fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "win-ps-core-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)

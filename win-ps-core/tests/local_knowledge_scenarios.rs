@@ -1,66 +1,13 @@
 //! S7：AI 不可用时中文需求返回速查库结果（基础回归）。
 
-use std::collections::VecDeque;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+mod common;
 
+use common::{temp_dir, MockProvider};
 use win_ps_core::ai::gateway::{AiGateway, GenerationOutcome};
-use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, Provider, RequestFailureKind};
+use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::cheatsheet::{search, LOCAL_MODE_LABEL};
 use win_ps_core::keystore::ApiKeyStore;
 use win_ps_core::settings::AppSettings;
-
-/// 脚本化 mock provider：按脚本逐次返回。
-struct MockProvider {
-    script: Mutex<VecDeque<Result<Vec<String>, AiError>>>,
-    calls: Mutex<Vec<Vec<ChatMessage>>>,
-}
-
-impl MockProvider {
-    fn new(script: Vec<Result<Vec<String>, AiError>>) -> Arc<Self> {
-        Arc::new(Self {
-            script: Mutex::new(script.into()),
-            calls: Mutex::new(Vec::new()),
-        })
-    }
-}
-
-impl Provider for MockProvider {
-    fn name(&self) -> &'static str {
-        "mock"
-    }
-
-    fn chat_stream<'a>(
-        &'a self,
-        messages: &'a [ChatMessage],
-        _options: &'a ChatOptions,
-        _on_delta: &'a mut (dyn FnMut(&str) + Send),
-    ) -> BoxFuture<'a, Result<String, AiError>> {
-        self.calls.lock().unwrap().push(messages.to_vec());
-        let item = self.script.lock().unwrap().pop_front();
-        Box::pin(async move {
-            match item {
-                Some(Ok(deltas)) => Ok(deltas.concat()),
-                Some(Err(e)) => Err(e),
-                None => panic!("mock 脚本耗尽"),
-            }
-        })
-    }
-}
-
-fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "win-ps-core-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 /// S7 THEN：AI 请求阶段失败（断网等尚未产生内容即失败）时，中文需求自动
 /// 回落本地速查库，返回对应命令与中文解释，且结果为本地模式。

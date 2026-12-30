@@ -1,76 +1,14 @@
 //! S4：中文需求返回命令与逐段解释（专项回归）：prompt 约束结构化 JSON，
 //! 解析失败重试一次，断流保留已收内容。
 
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+mod common;
 
-use win_ps_core::ai::gateway::{AiGateway, GenerationOutcome};
-use win_ps_core::ai::{AiError, BoxFuture, ChatMessage, ChatOptions, ChatRole, Provider};
-
-/// 脚本化 mock provider：按脚本逐次返回（增量序列或错误），并记录每次收到的消息。
-struct MockProvider {
-    script: Mutex<VecDeque<Result<Vec<String>, AiError>>>,
-    calls: Mutex<Vec<Vec<ChatMessage>>>,
-}
-
-impl MockProvider {
-    fn new(script: Vec<Result<Vec<String>, AiError>>) -> Arc<Self> {
-        Arc::new(Self {
-            script: Mutex::new(script.into()),
-            calls: Mutex::new(Vec::new()),
-        })
-    }
-
-    fn call_count(&self) -> usize {
-        self.calls.lock().unwrap().len()
-    }
-
-    fn last_messages(&self) -> Vec<ChatMessage> {
-        self.calls
-            .lock()
-            .unwrap()
-            .last()
-            .cloned()
-            .unwrap_or_default()
-    }
-}
-
-impl Provider for MockProvider {
-    fn name(&self) -> &'static str {
-        "mock"
-    }
-
-    fn chat_stream<'a>(
-        &'a self,
-        messages: &'a [ChatMessage],
-        _options: &'a ChatOptions,
-        on_delta: &'a mut (dyn FnMut(&str) + Send),
-    ) -> BoxFuture<'a, Result<String, AiError>> {
-        self.calls.lock().unwrap().push(messages.to_vec());
-        let item = self.script.lock().unwrap().pop_front();
-        Box::pin(async move {
-            match item {
-                Some(Ok(deltas)) => {
-                    for d in &deltas {
-                        on_delta(d);
-                    }
-                    Ok(deltas.concat())
-                }
-                Some(Err(e)) => Err(e),
-                None => panic!("mock 脚本耗尽"),
-            }
-        })
-    }
-}
+use common::mock_gateway;
+use win_ps_core::ai::gateway::{DiagnosisInput, DiagnosisOutcome, GenerationOutcome};
+use win_ps_core::ai::{AiError, ChatRole};
 
 /// 合法的结构化输出（命令 + 逐段解释 + 风险标签）。
 const GOOD_JSON: &str = r#"{"command":"netstat -ano | findstr :80","explanations":[{"part":"netstat -ano","explanation":"列出所有连接与监听端口及对应 PID"},{"part":"|","explanation":"把前一段输出传给后一段处理"},{"part":"findstr :80","explanation":"筛选包含 :80 的行，即 80 端口相关连接"}],"risk_tags":["安全"]}"#;
-
-fn mock_gateway(script: Vec<Result<Vec<String>, AiError>>) -> (AiGateway, Arc<MockProvider>) {
-    let mock = MockProvider::new(script);
-    let gateway = AiGateway::from_provider(mock.clone(), "deepseek-chat");
-    (gateway, mock)
-}
 
 /// S4 THEN：返回的命令可解决该需求，解释覆盖命令的每个组成部分，且附风险标签。
 #[tokio::test]
@@ -174,8 +112,6 @@ async fn s4_parse_failure_after_retry_returns_parse_error() {
     assert!(matches!(err, AiError::Parse(_)), "实际：{err:?}");
     assert_eq!(mock.call_count(), 2, "只重试一次");
 }
-
-use win_ps_core::ai::gateway::{DiagnosisInput, DiagnosisOutcome};
 
 /// 合法的诊断输出（原因提及报错关键信息 + 至少一条修复命令）。
 const GOOD_DIAGNOSE_JSON: &str = r#"{"cause":"80 端口被 PID 为 4 的系统进程监听，普通方式无法直接结束","fix_commands":[{"command":"netstat -ano | findstr :80","explanation":"确认 PID 后再决定处理方式"}]}"#;

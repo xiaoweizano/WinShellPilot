@@ -1,8 +1,11 @@
 //! S9：查询命令签名返回说明与参数（专项回归，经执行内核 + SQLite 缓存）。
 //! S12：外部工具与用户历史候选（专项回归）。
 
+mod common;
+
 use std::path::PathBuf;
 
+use common::temp_dir;
 use win_ps_core::history::{
     CommandSource, ExecutionStatus, HistoryStore, NewHistoryEntry,
 };
@@ -10,20 +13,6 @@ use win_ps_core::resolve_shell_from_env;
 use win_ps_core::suggest::{
     external_tool_candidates, history_candidates, query_signature, SuggestionSource,
 };
-
-fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "win-ps-core-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 fn temp_db(tag: &str) -> PathBuf {
     temp_dir(tag).join("history.db")
