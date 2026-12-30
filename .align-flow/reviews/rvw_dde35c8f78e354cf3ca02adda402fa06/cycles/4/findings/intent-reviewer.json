@@ -1,0 +1,49 @@
+{
+  "reviewer": "intent-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "意图快照 User Story 9 写「API key 加密保存且不在界面层留存副本」。降级触发清单含「认证失败」，回落行为取决于 key 判定。"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "意图快照 User Story 32 写「清空历史前有二次确认，以免误删全部记录」。设置页清空历史确认框「写明只清命令历史、不可恢复」。"
+    }
+  ],
+  "findings": [
+    {
+      "id": "I-1",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "降级路径：AI 调用在尚未产生内容时失败（未配 key、断网、认证失败、配额不足、请求阶段的超时与服务端错误）时，中文需求自动回落本地速查库检索；流式中断不回落，保留已收到的内容并走重试入口。",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "失败诊断：自动展示诊断卡片（本地规则结果或 AI 分析）；修复命令以新卡片呈现，需确认才执行。",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "当前决定：E1。本地规则库优先，AI 兜底；AI 修复命令同样先解释、确认后执行。",
+          "source": "docs/knowledge/architecture.md"
+        },
+        {
+          "quote": "降级状态提示：AI 调用失败回落本地模式时（未配 key、断网、认证失败、配额不足、请求超时、服务端错误等），主界面明确标注本地模式与配置入口（展示归属 ui-main，本 change 提供状态来源）。",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "诊断的 AI 兜底失败时界面行为无条文",
+      "scenario": "没配 AI key 的用户（合法状态）正常使用产品。他执行一条命令失败，错误超出本地规则库。诊断按分层规则先走本地库，未命中后由 AI 兜底。AI 兜底调用失败时，界面该显示什么没有条文。",
+      "consequence": "用户看不到任何诊断或不可用的说明，产品承诺落空。实现方只能自行发挥，交付行为无法验收。",
+      "recommendation": "本批把降级路径改写为「尚未产生内容时失败才回落」，回落主体明确为中文需求场景，流式中断单独定义。诊断环节的 AI 兜底失败从此没有任何行为条文。旧文案「凡 AI 调用失败均回落」名义上曾覆盖诊断调用，本批三处补全的失败清单又把认证失败等纳入回落承诺，缺口由本批改动暴露，沿因果链落到 E1 旧决定。建议在 core-ai 降级路径补诊断场景：AI 兜底失败且本地规则未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片；ui-main 旅程诊断步骤与 ui-setup 降级提示注明覆盖诊断。维持现状则需在 K 或 O 明示接受该场景无诊断反馈，交用户裁决。"
+    }
+  ]
+}

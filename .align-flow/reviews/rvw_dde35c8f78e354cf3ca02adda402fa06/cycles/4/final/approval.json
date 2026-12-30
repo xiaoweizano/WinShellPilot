@@ -1,0 +1,106 @@
+{
+  "schema_version": 3,
+  "status": "approved",
+  "scope": "full",
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 4,
+  "bundle_manifest_sha256": "2d8813fbf12b8f757e0c87ea4139c61c4136553e3f9ce0cd6eb82a5ad5ba8a0c",
+  "behavior_sha256": "efdb991de57f255269f98cce5d0587d5636b7e7be231e9b6ef725ee813f7cea8",
+  "tasks_sha256": "4445fa59d281d930400f4c9c73fec00bb5346dbb9b00c6d421f4979203e0532a",
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "efdb991de57f255269f98cce5d0587d5636b7e7be231e9b6ef725ee813f7cea8",
+    "tasks_sha256": "4445fa59d281d930400f4c9c73fec00bb5346dbb9b00c6d421f4979203e0532a",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "a56e3b0fa4ad4f8eda8604f9697d152f02aa7ba0c258163b4d95ef621bfaf60c"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "dd34284b3cd776b19fa9b9cc5cd08fd7c23978794bcc3a6477c03de1d4fe9bf2"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "e278a152bda072c91c9ee7b578fdf8e51db81386ea55f4f1ade0fcebc5af2d8a"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "0f0aaaa41de1049532e81e5449d56af17c88d923e453a328c72790594ce06e97"
+        }
+      ]
+    }
+  },
+  "source_manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\source-manifest.json",
+  "adopted": [],
+  "revisions_applied": [],
+  "declined": [],
+  "followups": [
+    {
+      "id": "R1",
+      "priority": "P0",
+      "title": "流式中途出错按回落还是断流两处相反",
+      "file": [
+        "openspec/changes/ui-main/proposal.md",
+        "openspec/changes/ui-setup/proposal.md"
+      ],
+      "revision": {
+        "file": [
+          "openspec/changes/ui-main/proposal.md",
+          "openspec/changes/ui-setup/proposal.md"
+        ],
+        "change": "两处复写的回落触发清单补上「尚未产生内容」阶段限定（如「AI 请求阶段失败、尚未产生内容时」），使回落与断流（保留已收内容走重试）两分支边界与 local-knowledge spec 及台账 T28 裁决一致；或不再复写清单，改为引用 local-knowledge spec 速查库兜底条文的唯一定义。"
+      }
+    },
+    {
+      "id": "R2",
+      "priority": "P1",
+      "title": "卸载验证并入 Q5 但清单无此内容",
+      "file": "docs/qa/mvp-shell.md",
+      "revision": {
+        "file": "docs/qa/mvp-shell.md",
+        "change": "在 [Q5] 干净机器首次启动与引导中补卸载走查：触发补「经系统控制面板卸载本产品」；通过标准补「安装文件被移除，且历史、设置与加密 key 保留」；沿用 Q5 编号不新开，与 ui-setup/tasks.md 3.2 的「并入 Q5 走查」对齐。"
+      }
+    },
+    {
+      "id": "R3",
+      "priority": "P1",
+      "title": "诊断的 AI 兜底失败时界面行为无条文",
+      "file": [
+        "openspec/changes/core-ai/proposal.md",
+        "openspec/changes/ui-main/proposal.md",
+        "openspec/changes/ui-setup/proposal.md"
+      ],
+      "revision": {
+        "file": [
+          "openspec/changes/core-ai/proposal.md",
+          "openspec/changes/ui-main/proposal.md",
+          "openspec/changes/ui-setup/proposal.md"
+        ],
+        "change": "core-ai 降级路径补诊断场景：AI 兜底失败且本地规则库未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片；ui-main 用户旅程「失败诊断」步骤与 ui-setup 降级状态提示注明该行为同样覆盖诊断场景。"
+      }
+    }
+  ],
+  "open_edge_items": [],
+  "accepted_by_user": false,
+  "evidence": {
+    "final_result_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\final\\final-result.json",
+    "report_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\final\\report.md",
+    "final_result_sha256": "02422a5c6fe1743d64362eac68ef62f6cb3ba363dc178f484cc6adece4451ae9",
+    "report_sha256": "01fedf74b1db11dfe99c1b3c2d790832b4107a0cd2ec33288f8a9aca82724913"
+  }
+}

@@ -8,17 +8,17 @@
   },
   "artifact_key": "mvp-shell",
   "tier": "HEAVY",
-  "cycle": 3,
+  "cycle": 4,
   "status": "reviewing",
   "source_record": {
-    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\3\\source-manifest.json",
-    "manifest_sha256": "ed4cd3402367d77842c184c39567f670855b311cd33a41c58888ed974fbe3cca",
+    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\source-manifest.json",
+    "manifest_sha256": "2d8813fbf12b8f757e0c87ea4139c61c4136553e3f9ce0cd6eb82a5ad5ba8a0c",
     "record_kind": "source-manifest",
-    "prepared_cycle": 3
+    "prepared_cycle": 4
   },
   "workflow_runs": {
-    "knowledge_run_id": "run_3d15c7ccd1564fc0a8419fb2014c2e1d",
-    "output_run_id": "run_2f0df734ff0649faaaa669c21c6783cb"
+    "knowledge_run_id": "run_698cdfa67cae4fe097834a8f2edfc429",
+    "output_run_id": "run_c74b51f431fd4e8db502c43e6963c936"
   },
   "question_index": [],
   "rulings": [
@@ -69,6 +69,34 @@
       "cycle": 2,
       "decision": "B",
       "question": "主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？"
+    },
+    {
+      "finding_id": "A-17",
+      "finding_ids": [
+        "A-17",
+        "I-1"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "本批把 AI 降级触发扩大为「凡 AI 调用失败均回落」，流式中断也被卷入；而既有断流分支要求保留已收到的内容并提供重试入口。断流发生时两条验收互斥，必有一方过不了。"
+    },
+    {
+      "finding_id": "S-11",
+      "finding_ids": [
+        "S-11"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "三处口径不一致：任务清单与验收场景要求「需确认及以上」分级命令弹二次确认，界面条文只写危险命令才二次确认，旅程描述写「需确认/危险」都弹。同一条需确认级命令按哪处实施，都会让另一处验收失败。"
+    },
+    {
+      "finding_id": "S-12",
+      "finding_ids": [
+        "S-12"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "旅程描述写「按 Enter 或采纳候选即直接执行」，验收场景写「选择后补全到输入框」，行为相反，无法同时验收。"
     }
   ],
   "accepted_risks": [],
@@ -374,11 +402,57 @@
         "I-6"
       ],
       "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T28",
+      "title": "AI 回答中途断流时：是回落本地速查库，还是保留已生成内容等待重试？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "A-17",
+        "I-1"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T29",
+      "title": "「需确认」级命令在卡片上点击执行时：还要不要弹二次确认？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-11"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T30",
+      "title": "在候选列表里选中一条命令：是直接执行，还是先补全到输入框？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-12"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T31",
+      "title": "本地模式标注未覆盖全部回落场景",
+      "disposition": "adopted",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "I-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
     }
   ],
   "ledger_folded_cycles": [
     1,
-    2
+    2,
+    3
   ],
   "cycle_history": [
     {
@@ -467,6 +541,55 @@
       "workflow_runs": {
         "knowledge_run_id": "run_10d43a561cd5465f8bec88b100050caa",
         "output_run_id": "run_c7c8b2bd67034bbdabee75cbb002ef8c"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 3,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\3\\source-manifest.json",
+        "manifest_sha256": "ed4cd3402367d77842c184c39567f670855b311cd33a41c58888ed974fbe3cca",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 3
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "A-17",
+          "finding_ids": [
+            "A-17",
+            "I-1"
+          ],
+          "track": "merged",
+          "cycle": 3,
+          "question": "本批把 AI 降级触发扩大为「凡 AI 调用失败均回落」，流式中断也被卷入；而既有断流分支要求保留已收到的内容并提供重试入口。断流发生时两条验收互斥，必有一方过不了。"
+        },
+        {
+          "number": 2,
+          "finding_id": "S-11",
+          "finding_ids": [
+            "S-11"
+          ],
+          "track": "merged",
+          "cycle": 3,
+          "question": "三处口径不一致：任务清单与验收场景要求「需确认及以上」分级命令弹二次确认，界面条文只写危险命令才二次确认，旅程描述写「需确认/危险」都弹。同一条需确认级命令按哪处实施，都会让另一处验收失败。"
+        },
+        {
+          "number": 3,
+          "finding_id": "S-12",
+          "finding_ids": [
+            "S-12"
+          ],
+          "track": "merged",
+          "cycle": 3,
+          "question": "旅程描述写「按 Enter 或采纳候选即直接执行」，验收场景写「选择后补全到输入框」，行为相反，无法同时验收。"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_3d15c7ccd1564fc0a8419fb2014c2e1d",
+        "output_run_id": "run_2f0df734ff0649faaaa669c21c6783cb"
       },
       "reason": "source-or-protocol-changed"
     }

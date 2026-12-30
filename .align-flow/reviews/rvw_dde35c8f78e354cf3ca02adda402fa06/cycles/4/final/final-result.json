@@ -1,0 +1,170 @@
+{
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 4,
+  "bundle_manifest_sha256": "2d8813fbf12b8f757e0c87ea4139c61c4136553e3f9ce0cd6eb82a5ad5ba8a0c",
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "efdb991de57f255269f98cce5d0587d5636b7e7be231e9b6ef725ee813f7cea8",
+    "tasks_sha256": "4445fa59d281d930400f4c9c73fec00bb5346dbb9b00c6d421f4979203e0532a",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "a56e3b0fa4ad4f8eda8604f9697d152f02aa7ba0c258163b4d95ef621bfaf60c"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "dd34284b3cd776b19fa9b9cc5cd08fd7c23978794bcc3a6477c03de1d4fe9bf2"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "e278a152bda072c91c9ee7b578fdf8e51db81386ea55f4f1ade0fcebc5af2d8a"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "0f0aaaa41de1049532e81e5449d56af17c88d923e453a328c72790594ce06e97"
+        }
+      ]
+    }
+  },
+  "adversarial": {
+    "mode": "auto",
+    "dispatched": true,
+    "reason": "意图评审员报出高风险信号：auth, irreversible_data"
+  },
+  "expected_reviewers": [
+    "intent-reviewer",
+    "solution-reviewer",
+    "adversarial-reviewer"
+  ],
+  "absent_reviewers": [],
+  "optional_reviewers": [],
+  "status": "feedback",
+  "structure_review": {
+    "level": "none",
+    "reason": "回落触发清单在四处文档的复写是旅程叙述文案层面的做法偏差：回落判定归属本就单一归 core-ai，UI 只消费展示；改为引用（或就地补限定）不转移归属、不改跨成员接口、不动用户可见行为，按「换法不动根基」口径不构成需要用户决策的结构重构，S-13 照常逐条修复即可。",
+    "changed_because": "方案评审员指出：各状态与规则均有唯一维护者且与 K「五个组件各只有一个维护者」一致（回落判定归 core-ai，ui-main 展示、ui-setup 提供入口，见 openspec/changes/ui-setup/proposal.md「展示归属 ui-main，本 change 提供状态来源」）；命中信号源于旅程叙述文案复写清单而非结构归属，属文案引用化可消除，不需要跨模块结构调整或本批前置重构。据此重照「换法动不动根基」的口径核对，换法不转移归属、不动根基，decide 降为 none。",
+    "finding_ids": [],
+    "problems": []
+  },
+  "question_index": [],
+  "recommended_items": [
+    {
+      "id": "R1",
+      "finding_id": "S-13",
+      "merged_from": [],
+      "title": "流式中途出错按回落还是断流两处相反",
+      "members": [
+        "core-ai",
+        "ui-main",
+        "ui-setup"
+      ],
+      "topic_id": "T28",
+      "premise_changed": {
+        "source": "openspec/changes/ui-main/proposal.md",
+        "note": "台账 T28（cycle 3 裁决：断流保留已收内容走重试）已定行为；本批该文件与 ui-setup/proposal.md 改写回落条款落实裁决时，复写触发清单漏带「尚未产生内容」限定，流式中途错误仍命中回落条款，与同文件断流条款及 local-knowledge spec 相反——裁决没变，落实文本出现了新的矛盾。"
+      },
+      "priority": "P0",
+      "path_label": "异常路径",
+      "impact": "回落条款与断流条款都命中，照任一处实施另一处验收无法通过",
+      "basis": {
+        "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+        "quote": "系统 SHALL 在 AI 调用尚未产生内容即失败（未配置 key、断网、认证失败、配额不足、请求阶段的超时与服务端错误）时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式；流式中断不在此列，走断流重试。"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/ui-main/proposal.md",
+          "openspec/changes/ui-setup/proposal.md"
+        ],
+        "change": "两处复写的回落触发清单补上「尚未产生内容」阶段限定（如「AI 请求阶段失败、尚未产生内容时」），使回落与断流（保留已收内容走重试）两分支边界与 local-knowledge spec 及台账 T28 裁决一致；或不再复写清单，改为引用 local-knowledge spec 速查库兜底条文的唯一定义。"
+      }
+    },
+    {
+      "id": "R2",
+      "finding_id": "S-14",
+      "merged_from": [
+        "A-18"
+      ],
+      "title": "卸载验证并入 Q5 但清单无此内容",
+      "members": [
+        "qa",
+        "ui-setup"
+      ],
+      "topic_id": "new",
+      "priority": "P1",
+      "path_label": "主线",
+      "impact": "3.2 无处落地，卸载是否保留用户数据与加密 key 无人验证",
+      "basis": {
+        "source": "openspec/changes/ui-setup/tasks.md",
+        "quote": "3.2 卸载行为：控制面板卸载移除全部安装文件，保留历史、设置与加密 key（真机，并入 Q5 走查）"
+      },
+      "revision": {
+        "file": "docs/qa/mvp-shell.md",
+        "change": "在 [Q5] 干净机器首次启动与引导中补卸载走查：触发补「经系统控制面板卸载本产品」；通过标准补「安装文件被移除，且历史、设置与加密 key 保留」；沿用 Q5 编号不新开，与 ui-setup/tasks.md 3.2 的「并入 Q5 走查」对齐。"
+      }
+    },
+    {
+      "id": "R3",
+      "finding_id": "I-1",
+      "merged_from": [],
+      "title": "诊断的 AI 兜底失败时界面行为无条文",
+      "members": [
+        "core-ai",
+        "ui-main",
+        "ui-setup"
+      ],
+      "topic_id": "new",
+      "priority": "P1",
+      "path_label": "异常路径",
+      "impact": "用户看不到任何诊断或不可用的说明，产品承诺落空。实现方只能自行发挥，交付行为无法验收。",
+      "basis": {
+        "source": "docs/qa/mvp-shell.md",
+        "quote": "通过标准：返回的命令与解释能看懂且正确解决需求，执行成功，失败时有诊断"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/core-ai/proposal.md",
+          "openspec/changes/ui-main/proposal.md",
+          "openspec/changes/ui-setup/proposal.md"
+        ],
+        "change": "core-ai 降级路径补诊断场景：AI 兜底失败且本地规则库未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片；ui-main 用户旅程「失败诊断」步骤与 ui-setup 降级状态提示注明该行为同样覆盖诊断场景。"
+      }
+    }
+  ],
+  "out_of_scope_items": [
+    {
+      "finding_id": "A-19",
+      "merged_from": [],
+      "title": "流式零增量中断落在回落与断流缝隙",
+      "members": [
+        "core-ai",
+        "ui-main"
+      ],
+      "topic_id": "T28",
+      "consequence": "按字面走断流分支只给重试，服务端持续零增量断流时速查库兜底永不触发，需求无结果",
+      "destination": "另开新意图：在 core-ai 的 local-knowledge spec 速查库兜底条文明确「连接建立后未收到任何增量即断开」的归属（按尚未产生内容处理走回落速查库，或先走断流重试、连续若干次仍无增量再回落），并同步 ui-main 断流条目",
+      "scope_reason": "触发需要服务端在连接建立后持续零增量且重试依然如此的反常情形；即便发生，用户仍保有断流重试入口，请求阶段失败的中文需求主回落路径完整，本批「没 AI 也能用」与降级标注承诺不因此落空"
+    }
+  ],
+  "resolved_items": [],
+  "detail_items": [],
+  "marginal": {
+    "verdict": "未到边际效应",
+    "basis": "R2 是上次修改引出的主线问题",
+    "advice": "改完后再评一次，只看这几处"
+  },
+  "report_markdown": "# 可以批准，带 3 项遗留\n\nP0 × 0，P1 × 0（主线 0 / 异常路径 0），推荐采纳 × 3（P0 1 / P1 2 / P2 0）。对抗评审：意图评审员报出高风险信号：auth, irreversible_data。实际模型未溯源。结构判断：沿用现有结构，回落触发清单在四处文档的复写是旅程叙述文案层面的做法偏差：回落判定归属本就单一归 core-ai，UI 只消费展示；改为引用（或就地补限定）不转移归属、不改跨成员接口、不动用户可见行为，按「换法不动根基」口径不构成需要用户决策的结构重构，S-13 照常逐条修复即可。\n\n## 逐轮趋势\n\n| 评审次序 | 待决问题 | 主线问题 | 推荐采纳 | 新话题 |\n|---|---|---|---|---|\n| 1 | 4 | 4 | 11 | 17 |\n| 2 | 1 | 1 | 9 | 10 |\n| 3 | 3 | 2 | 1 | 4 |\n| 4 | 0 | 0 | 3 | 2 |\n\n边际效应判断：未到边际效应。依据：R2 是上次修改引出的主线问题。建议：改完后再评一次，只看这几处。\n\n## 推荐采纳\n\n委托修订时，未点名的项按推荐修改。不同意某项时可回复「R<n> 不采纳」。没有待决问题时可以带意见批准，尚未处理的项作为遗留记录，点名不采纳的另记；标「需复评」的除外，改完要再评一次。\n\n- R1 P0｜所属：core-ai、ui-main、ui-setup｜流式中途出错按回落还是断流两处相反（补写）：openspec/changes/ui-main/proposal.md、openspec/changes/ui-setup/proposal.md 两处复写的回落触发清单补上「尚未产生内容」阶段限定（如「AI 请求阶段失败、尚未产生内容时」），使回落与断流（保留已收内容走重试）两分支边界与 local-knowledge spec 及台账 T28 裁决一致；或不再复写清单，改为引用 local-knowledge spec 速查库兜底条文的唯一定义。\n  - 影响：回落条款与断流条款都命中，照任一处实施另一处验收无法通过；处理：由 align-with-me 在获授权修订时调整本批任务\n- R2 P1｜所属：qa、ui-setup｜卸载验证并入 Q5 但清单无此内容（补写）：docs/qa/mvp-shell.md 在 [Q5] 干净机器首次启动与引导中补卸载走查：触发补「经系统控制面板卸载本产品」；通过标准补「安装文件被移除，且历史、设置与加密 key 保留」；沿用 Q5 编号不新开，与 ui-setup/tasks.md 3.2 的「并入 Q5 走查」对齐。\n  - 影响：3.2 无处落地，卸载是否保留用户数据与加密 key 无人验证；处理：由 align-with-me 在获授权修订时调整本批任务\n- R3 P1｜所属：core-ai、ui-main、ui-setup｜诊断的 AI 兜底失败时界面行为无条文（补写）：openspec/changes/core-ai/proposal.md、openspec/changes/ui-main/proposal.md、openspec/changes/ui-setup/proposal.md core-ai 降级路径补诊断场景：AI 兜底失败且本地规则库未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片；ui-main 用户旅程「失败诊断」步骤与 ui-setup 降级状态提示注明该行为同样覆盖诊断场景。\n  - 影响：用户看不到任何诊断或不可用的说明，产品承诺落空。实现方只能自行发挥，交付行为无法验收；处理：由 align-with-me 在获授权修订时调整本批任务\n\n## 范围外发现\n\n不阻塞批准，也不需要你逐条裁决。\n\n- 流式零增量中断落在回落与断流缝隙：按字面走断流分支只给重试，服务端持续零增量断流时速查库兜底永不触发，需求无结果；建议另开新意图：在 core-ai 的 local-knowledge spec 速查库兜底条文明确「连接建立后未收到任何增量即断开」的归属（按尚未产生内容处理走回落速查库，或先走断流重试、连续若干次仍无增量再回落），并同步 ui-main 断流条目；不影响本批：触发需要服务端在连接建立后持续零增量且重试依然如此的反常情形；即便发生，用户仍保有断流重试入口，请求阶段失败的中文需求主回落路径完整，本批「没 AI 也能用」与降级标注承诺不因此落空\n\n## 编号回复\n\n/align-with-me 采纳推荐项 [R<n> 不采纳]\n"
+}

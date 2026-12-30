@@ -1,0 +1,33 @@
+{
+  "baseline_cycle": 3,
+  "added": [
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-5.md"
+  ],
+  "deleted": [],
+  "modified": [
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-main/specs/main-window/spec.md",
+    "openspec/changes/ui-setup/proposal.md",
+    "openspec/changes/ui-setup/tasks.md"
+  ],
+  "changed": [
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-5.md",
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-main/specs/main-window/spec.md",
+    "openspec/changes/ui-setup/proposal.md",
+    "openspec/changes/ui-setup/tasks.md"
+  ],
+  "knowledge_changed": []
+}
