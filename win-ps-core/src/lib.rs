@@ -9,6 +9,7 @@ pub mod encoding;
 pub mod error;
 pub mod executor;
 pub mod history;
+pub mod internal;
 pub mod probe;
 pub mod session;
 pub mod shell;
@@ -22,6 +23,7 @@ pub use executor::{
 pub use history::{
     CommandSource, ExecutionStatus, HistoryEntry, HistoryStore, NewHistoryEntry,
 };
+pub use internal::run_signature_probe;
 pub use probe::{apply_to_state, new_capture, ProbeCapture, SharedCapture};
 pub use session::{Session, SessionState};
 pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};

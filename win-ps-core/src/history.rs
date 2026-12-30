@@ -105,7 +105,12 @@ impl HistoryStore {
                 source      TEXT    NOT NULL,
                 status      TEXT    NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS idx_history_session ON history(session_id, id);",
+            CREATE INDEX IF NOT EXISTS idx_history_session ON history(session_id, id);
+            CREATE TABLE IF NOT EXISTS signature_cache (
+                name       TEXT PRIMARY KEY,
+                updated_at INTEGER NOT NULL,
+                output     TEXT NOT NULL
+            );",
         )?;
         Ok(Self {
             conn: Mutex::new(conn),
@@ -150,6 +155,32 @@ impl HistoryStore {
             ],
         )?;
         Ok(conn.last_insert_rowid())
+    }
+
+    /// 更新（或插入）一条签名缓存（内部探测专用，spec：只写签名缓存）。
+    pub fn signature_upsert(&self, name: &str, output: &str) -> Result<()> {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or_default();
+        let conn = self.conn.lock().expect("history lock");
+        conn.execute(
+            "INSERT INTO signature_cache (name, updated_at, output) VALUES (?1, ?2, ?3)
+             ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at, output = excluded.output",
+            rusqlite::params![name, ts, output],
+        )?;
+        Ok(())
+    }
+
+    /// 查一条签名缓存的探测输出；未缓存返回 `None`。
+    pub fn signature_lookup(&self, name: &str) -> Result<Option<String>> {
+        let conn = self.conn.lock().expect("history lock");
+        let mut stmt = conn.prepare("SELECT output FROM signature_cache WHERE name = ?1")?;
+        let mut rows = stmt.query_map(rusqlite::params![name], |row| row.get::<_, String>(0))?;
+        match rows.next() {
+            Some(row) => Ok(Some(row?)),
+            None => Ok(None),
+        }
     }
 
     /// 查询最近记录（最新在前）。

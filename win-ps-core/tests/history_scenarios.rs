@@ -120,3 +120,68 @@ fn s5_source_and_status_roundtrip() {
     assert_eq!(rows[1].source, CommandSource::Ai);
     assert_eq!(rows[1].status, ExecutionStatus::Completed);
 }
+
+// ==================== S13：内部调用不写入历史 ====================
+
+use win_ps_core::resolve_shell_from_env;
+use win_ps_core::run_signature_probe;
+
+/// S13 THEN：历史中不含该内部调用记录，签名缓存已更新。
+/// 且探测无需任何确认直接执行（内部调用不进确认流程）。
+#[tokio::test]
+async fn s13_internal_probe_skips_history_and_updates_cache() {
+    let shell = resolve_shell_from_env().expect("shell must resolve");
+    let store = HistoryStore::open(&temp_db("s13")).expect("open");
+    assert!(store.recent(None, 100).expect("recent").is_empty());
+
+    // 内部执行一次签名查询探测：无确认参数、直接执行
+    let output = run_signature_probe(shell.path, "Get-ChildItem", &store)
+        .await
+        .expect("probe must succeed without confirmation");
+    assert!(output.contains("Get-ChildItem"), "probe output: {output:?}");
+
+    // 历史中不含该内部调用记录
+    let history = store.recent(None, 100).expect("recent");
+    assert!(
+        history.is_empty(),
+        "internal call must not write history: {history:?}"
+    );
+
+    // 签名缓存已更新
+    let cached = store
+        .signature_lookup("Get-ChildItem")
+        .expect("lookup")
+        .expect("cache must be updated");
+    assert!(cached.contains("Get-ChildItem"), "cached: {cached:?}");
+}
+
+/// 补充：非法探测名（通配符、注入文本）被拒绝，且不产生历史/缓存写入。
+#[tokio::test]
+async fn s13_rejects_invalid_probe_names_without_side_effects() {
+    let shell = resolve_shell_from_env().expect("shell must resolve");
+    let store = HistoryStore::open(&temp_db("s13bad")).expect("open");
+
+    for bad in ["Get-Ch*ld", "x'; Remove-Item -Recurse -Force 'y", "cmd$(calc)"] {
+        let result = run_signature_probe(shell.path.clone(), bad, &store).await;
+        assert!(result.is_err(), "name {bad:?} must be rejected");
+    }
+
+    assert!(store.recent(None, 100).expect("recent").is_empty());
+    assert!(store.signature_lookup("x").expect("lookup").is_none());
+}
+
+/// 补充：探测不存在的命令返回错误，且不写缓存。
+#[tokio::test]
+async fn s13_probe_missing_command_fails_without_cache_write() {
+    let shell = resolve_shell_from_env().expect("shell must resolve");
+    let store = HistoryStore::open(&temp_db("s13miss")).expect("open");
+
+    let result = run_signature_probe(shell.path, "Definitely-Not-A-Real-Cmdlet-Xyz", &store).await;
+    assert!(result.is_err(), "missing command must fail");
+
+    assert!(store.recent(None, 100).expect("recent").is_empty());
+    assert!(store
+        .signature_lookup("Definitely-Not-A-Real-Cmdlet-Xyz")
+        .expect("lookup")
+        .is_none());
+}
