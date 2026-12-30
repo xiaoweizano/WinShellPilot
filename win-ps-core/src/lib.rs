@@ -1,0 +1,14 @@
+//! win-ps-core：增强壳的执行内核。
+//!
+//! 职责（proposal）：按会话执行 PowerShell 命令（实时输出流、退出码、可中止）、
+//! 会话状态保持、版本选择（pwsh 7 优先回退 5.1）与编码适配（UTF-8 强制 +
+//! GBK 兜底）、安全闸门（风险分级 + 高危二次确认，AI 与手输同规则）、
+//! 命令历史持久化（SQLite）。会话状态只归内核，AI 层与 UI 只读查询。
+
+pub mod error;
+pub mod session;
+pub mod shell;
+
+pub use error::{CoreError, Result};
+pub use session::{Session, SessionState};
+pub use shell::{resolve_shell, resolve_shell_from_env, path_dirs, ShellEdition, ShellExecutable};
