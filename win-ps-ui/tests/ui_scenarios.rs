@@ -580,7 +580,7 @@ async fn s9_command_mode_gates_by_risk_level() {
         .pending_execution
         .clone()
         .expect("需确认命令应进入待确认");
-    assert_eq!(pending.level, "needs-confirmation");
+    assert_eq!(pending.level, win_ps_core::classify::RiskLevel::NeedsConfirmation);
     assert!(
         pending.consequence.contains("请确认后执行"),
         "后果文案应为闸门需确认模板：{}",
@@ -613,7 +613,7 @@ async fn s9_command_mode_gates_by_risk_level() {
         .pending_execution
         .clone()
         .expect("危险命令应进入待确认");
-    assert_eq!(pending.level, "dangerous");
+    assert_eq!(pending.level, win_ps_core::classify::RiskLevel::Dangerous);
     assert!(
         pending.consequence.contains("务必确认"),
         "后果文案应为闸门危险模板：{}",

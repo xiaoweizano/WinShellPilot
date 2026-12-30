@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
 use win_ps_core::ai::gateway::{AiGateway, DiagnosisInput, GenerationOutcome};
+use win_ps_core::classify::RiskLevel;
 use win_ps_core::diagnose::{route_diagnosis, RoutedDiagnosis};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
 use win_ps_core::gate::{CoreEngine, ExecutionRequest};
@@ -143,8 +144,8 @@ pub struct PendingExec {
     pub command: String,
     pub source: CommandSource,
     pub card_id: Option<u64>,
-    /// 风险分级（`RiskLevel::as_str`）。
-    pub level: &'static str,
+    /// 风险分级（闸门分级；中文标签由 `risk_label` 统一映射）。
+    pub level: RiskLevel,
     /// 固定中文后果模板文案（不使用模型文案）。
     pub consequence: String,
 }
@@ -729,7 +730,7 @@ impl Controller {
                         command_text,
                         source,
                         card_id,
-                        level.as_str(),
+                        level,
                         consequence,
                     );
                 }
@@ -996,7 +997,7 @@ fn require_confirmation(
     command: String,
     source: CommandSource,
     card_id: Option<u64>,
-    level: &'static str,
+    level: RiskLevel,
     consequence: String,
 ) {
     apply(inner, |g| {
@@ -1041,9 +1042,8 @@ fn refresh_cwd_locked(engine: &CoreEngine, tab: &mut TabState) {
     }
 }
 
-/// 本地分级 → 中文风险标签（本地模式卡片展示用；AI 卡片用模型标签）。
-fn risk_label(level: win_ps_core::classify::RiskLevel) -> &'static str {
-    use win_ps_core::classify::RiskLevel;
+/// 风险分级 → 中文风险标签（本地模式卡片与确认弹窗展示共用同一映射）。
+pub fn risk_label(level: RiskLevel) -> &'static str {
     match level {
         RiskLevel::Safe => "安全",
         RiskLevel::NeedsConfirmation => "需确认",

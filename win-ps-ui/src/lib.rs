@@ -9,8 +9,8 @@ pub mod suggest;
 pub mod table;
 
 pub use controller::{
-    Card, CardSegment, CardStatus, Controller, ControllerConfig, DiagnosisView, FixSuggestion,
-    HistoryItem, InputMode, OutputPhase, PendingExec, TabState,
+    risk_label, Card, CardSegment, CardStatus, Controller, ControllerConfig, DiagnosisView,
+    FixSuggestion, HistoryItem, InputMode, OutputPhase, PendingExec, TabState,
 };
 pub use suggest::{CoreSuggestSource, SuggestSource, SuggestionItem};
 pub use table::{OutputRow, TableData};

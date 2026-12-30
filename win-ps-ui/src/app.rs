@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::controller::{Controller, InputMode};
+use crate::controller::{risk_label, Controller, InputMode};
 
 slint::include_modules!();
 
@@ -206,7 +206,7 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
         Some(pending) => {
             app.set_confirm_visible(true);
             app.set_confirm_consequence(pending.consequence.clone().into());
-            app.set_confirm_risk_label(risk_label_cn(pending.level).into());
+            app.set_confirm_risk_label(risk_label(pending.level).into());
         }
         None => {
             app.set_confirm_visible(false);
@@ -294,13 +294,4 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
         InputMode::Command => "Enter 经安全闸门执行",
     };
     app.set_mode_hint(mode_hint.into());
-}
-
-/// 闸门风险分级 → 中文标签（确认弹窗展示用）。
-fn risk_label_cn(level: &str) -> &'static str {
-    match level {
-        "dangerous" => "危险",
-        "needs-confirmation" => "需确认",
-        _ => "安全",
-    }
 }
