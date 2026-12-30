@@ -9,9 +9,7 @@ use std::sync::Arc;
 
 use win_ps_core::ai::BoxFuture;
 use win_ps_core::history::HistoryStore;
-use win_ps_core::suggest::{
-    external_tool_candidates, history_candidates, query_prefix_signatures, SuggestionSource,
-};
+use win_ps_core::suggest::{external_tool_candidates, history_candidates, query_prefix_signatures};
 
 /// 一条 UI 提示候选：命令名 + 中文一句话说明 + 参数提示（S3）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,14 +160,5 @@ impl SuggestSource for CoreSuggestSource {
             out.truncate(8);
             out
         })
-    }
-}
-
-/// 候选来源标注（UI 测试断言辅助）。
-pub fn source_label(source: SuggestionSource) -> &'static str {
-    match source {
-        SuggestionSource::Signature => "签名库",
-        SuggestionSource::ExternalTool => "外部工具",
-        SuggestionSource::History => "历史",
     }
 }

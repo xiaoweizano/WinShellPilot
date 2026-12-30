@@ -104,11 +104,6 @@ impl OutputPhase {
             OutputPhase::Aborted => "已中止".into(),
         }
     }
-
-    /// 是否执行失败（触发自动诊断，S4）。
-    pub fn is_failed(&self) -> bool {
-        matches!(self, OutputPhase::Failed(_))
-    }
 }
 
 /// 一条历史侧栏条目。
