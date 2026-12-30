@@ -118,10 +118,9 @@ impl HistoryStore {
     }
 
     /// 默认库文件位置：`%APPDATA%\WinShellPilot\history.db`（用户数据目录的
-    /// 应用专属文件夹；生产入口）。
+    /// 应用专属文件夹；生产入口；定位规则统一在 `crate::paths`）。
     pub fn default_db_path() -> Option<PathBuf> {
-        let base = std::env::var_os("APPDATA")?;
-        Some(PathBuf::from(base).join("WinShellPilot").join("history.db"))
+        crate::paths::app_data_file("history.db")
     }
 
     /// 生产入口：默认路径打开；路径不可得时返回错误。

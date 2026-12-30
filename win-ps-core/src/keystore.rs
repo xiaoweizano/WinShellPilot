@@ -32,10 +32,10 @@ impl ApiKeyStore {
     }
 
     /// 默认文件位置：`%APPDATA%\WinShellPilot\ai.key.bin`（用户数据目录的
-    /// 应用专属文件夹；与历史库同目录，不写安装目录）。
+    /// 应用专属文件夹；与历史库同目录，不写安装目录；定位规则统一在
+    /// `crate::paths`）。
     pub fn default_path() -> Option<PathBuf> {
-        let base = std::env::var_os("APPDATA")?;
-        Some(PathBuf::from(base).join("WinShellPilot").join("ai.key.bin"))
+        crate::paths::app_data_file("ai.key.bin")
     }
 
     /// 生产入口：默认路径打开；路径不可得时返回错误。

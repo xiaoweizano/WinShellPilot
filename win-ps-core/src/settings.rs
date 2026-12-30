@@ -37,14 +37,9 @@ impl SettingsStore {
     }
 
     /// 默认文件位置：`%APPDATA%\WinShellPilot\settings.json`（用户数据目录的
-    /// 应用专属文件夹，与 key 文件分离）。
+    /// 应用专属文件夹，与 key 文件分离；定位规则统一在 `crate::paths`）。
     pub fn default_path() -> Option<PathBuf> {
-        let base = std::env::var_os("APPDATA")?;
-        Some(
-            PathBuf::from(base)
-                .join("WinShellPilot")
-                .join("settings.json"),
-        )
+        crate::paths::app_data_file("settings.json")
     }
 
     /// 生产入口：默认路径打开；路径不可得时返回错误。

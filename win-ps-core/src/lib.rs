@@ -16,6 +16,7 @@ pub mod gate;
 pub mod history;
 pub mod internal;
 pub mod keystore;
+pub mod paths;
 pub mod probe;
 pub mod session;
 pub mod settings;
