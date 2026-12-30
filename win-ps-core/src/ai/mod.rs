@@ -4,10 +4,15 @@
 //! 差异收敛在 provider 内；超时与重试语义见 `provider` 模块文档。
 
 pub mod claude;
+pub mod gateway;
 pub mod openai;
 pub mod provider;
 
 pub use claude::ClaudeProvider;
+pub use gateway::{
+    command_system_prompt, provider_preset, AiGateway, CommandSegment, GatewayConfig,
+    GeneratedCommand, GenerationOutcome, ProviderKind, ProviderPreset, PROVIDER_PRESETS,
+};
 pub use openai::OpenAiProvider;
 pub use provider::{
     with_request_retry, AiError, BoxFuture, ChatMessage, ChatOptions, ChatRole, Provider,

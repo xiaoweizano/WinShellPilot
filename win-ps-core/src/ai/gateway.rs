@@ -1,0 +1,381 @@
+//! AI 网关（design 决定 B1）：provider 装配（预设模板 + 设置 + key）、
+//! prompt 编排、结构化解析、请求阶段重试（design：超时与重试在网关层统一处理）。
+//!
+//! 生成（S4）：中文需求 → 命令 + 逐段中文解释 + 风险标签（约束模型返回
+//! 结构化 JSON，解析失败重试一次；模型风险标签仅作展示参考，最终以本地
+//! 安全闸门分级为准）。断流不回落，保留已收内容走重试入口（S7 口径）。
+
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use crate::ai::claude::ClaudeProvider;
+use crate::ai::openai::OpenAiProvider;
+use crate::ai::provider::{
+    with_request_retry, AiError, ChatMessage, ChatOptions, RequestFailureKind, SharedProvider,
+};
+use crate::error::{CoreError, Result};
+use crate::keystore::ApiKeyStore;
+use crate::settings::AppSettings;
+
+/// provider 类型（design：OpenAI 兼容一个实现覆盖多家，Claude 单独实现）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderKind {
+    OpenAiCompatible,
+    Claude,
+}
+
+/// provider 预设模板（product：默认支持接入国内可用的 AI 服务，预设参数模板；
+/// key 由用户自配）。
+#[derive(Debug, Clone)]
+pub struct ProviderPreset {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub kind: ProviderKind,
+    pub base_url: &'static str,
+    pub default_model: &'static str,
+}
+
+/// 内置 provider 预设（OpenAI 兼容覆盖 DeepSeek/Kimi/通义/官方 GPT，Claude 单列）。
+pub static PROVIDER_PRESETS: &[ProviderPreset] = &[
+    ProviderPreset {
+        id: "deepseek",
+        label: "DeepSeek",
+        kind: ProviderKind::OpenAiCompatible,
+        base_url: "https://api.deepseek.com/v1",
+        default_model: "deepseek-chat",
+    },
+    ProviderPreset {
+        id: "kimi",
+        label: "Kimi（月之暗面）",
+        kind: ProviderKind::OpenAiCompatible,
+        base_url: "https://api.moonshot.cn/v1",
+        default_model: "moonshot-v1-8k",
+    },
+    ProviderPreset {
+        id: "qwen",
+        label: "通义千问",
+        kind: ProviderKind::OpenAiCompatible,
+        base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        default_model: "qwen-plus",
+    },
+    ProviderPreset {
+        id: "openai",
+        label: "OpenAI GPT",
+        kind: ProviderKind::OpenAiCompatible,
+        base_url: "https://api.openai.com/v1",
+        default_model: "gpt-4o-mini",
+    },
+    ProviderPreset {
+        id: "claude",
+        label: "Claude",
+        kind: ProviderKind::Claude,
+        base_url: crate::ai::claude::DEFAULT_BASE_URL,
+        default_model: "claude-sonnet-4-20250514",
+    },
+];
+
+/// 按 id 查预设模板。
+pub fn provider_preset(id: &str) -> Option<&'static ProviderPreset> {
+    PROVIDER_PRESETS.iter().find(|p| p.id == id)
+}
+
+/// 网关装配配置。
+#[derive(Debug, Clone)]
+pub struct GatewayConfig {
+    pub provider_id: String,
+    pub model: String,
+    pub proxy: Option<String>,
+    pub api_key: Option<String>,
+}
+
+impl GatewayConfig {
+    /// 从设置与 key 存储装配：模型名未设置时取预设默认模型；
+    /// key 存储里属于当前 provider 的 key 才生效（key 不进界面层，
+    /// 输入后立即交核心加密保存）。
+    pub fn resolve(settings: &AppSettings, keystore: &ApiKeyStore) -> Self {
+        let provider_id = settings.provider.clone().unwrap_or_default();
+        let preset = provider_preset(&provider_id);
+        let model = settings
+            .model
+            .clone()
+            .or_else(|| preset.map(|p| p.default_model.to_string()))
+            .unwrap_or_default();
+        let stored = keystore.load().ok().flatten();
+        let api_key = stored
+            .filter(|k| k.provider == provider_id)
+            .map(|k| k.key);
+        Self {
+            provider_id,
+            model,
+            proxy: settings.proxy.clone().filter(|p| !p.trim().is_empty()),
+            api_key,
+        }
+    }
+}
+
+/// AI 网关：prompt 编排 + 请求阶段重试 + 结构化解析。
+pub struct AiGateway {
+    provider: Option<SharedProvider>,
+    model: String,
+    max_retries: u32,
+}
+
+impl AiGateway {
+    /// 用装配配置构造（生产入口；key 缺失或未知 provider 时 provider 为
+    /// `None`，所有 AI 调用按请求阶段失败处理，可走本地回落）。
+    pub fn from_config(config: &GatewayConfig) -> Result<Self> {
+        let provider: Option<SharedProvider> = match provider_preset(&config.provider_id) {
+            None => None,
+            Some(preset) => match config.api_key.as_deref() {
+                Some(key) if !key.is_empty() => {
+                    let proxy = config.proxy.as_deref();
+                    let provider: SharedProvider = match preset.kind {
+                        ProviderKind::OpenAiCompatible => Arc::new(
+                            OpenAiProvider::with_proxy(preset.base_url, key, proxy)
+                                .map_err(ai_error_to_core)?,
+                        ),
+                        ProviderKind::Claude => Arc::new(
+                            ClaudeProvider::with_proxy(preset.base_url, key, proxy)
+                                .map_err(ai_error_to_core)?,
+                        ),
+                    };
+                    Some(provider)
+                }
+                _ => None,
+            },
+        };
+        Ok(Self {
+            provider,
+            model: config.model.clone(),
+            max_retries: 2,
+        })
+    }
+
+    /// 从设置与 key 存储构造（生产入口）。
+    pub fn from_settings(settings: &AppSettings, keystore: &ApiKeyStore) -> Result<Self> {
+        Self::from_config(&GatewayConfig::resolve(settings, keystore))
+    }
+
+    /// 用现成 provider 构造（测试与自定义 provider 入口）。
+    pub fn from_provider(provider: SharedProvider, model: impl Into<String>) -> Self {
+        Self {
+            provider: Some(provider),
+            model: model.into(),
+            max_retries: 2,
+        }
+    }
+
+    /// 调整请求阶段自动重试次数（默认 2）。
+    pub fn with_max_retries(mut self, max_retries: u32) -> Self {
+        self.max_retries = max_retries;
+        self
+    }
+
+    /// 是否已配置可用 provider。
+    pub fn is_configured(&self) -> bool {
+        self.provider.is_some()
+    }
+
+    fn not_configured() -> AiError {
+        AiError::RequestFailed {
+            kind: RequestFailureKind::NotConfigured,
+            message: "未配置 AI provider 或 API key".into(),
+        }
+    }
+
+    fn options(&self) -> ChatOptions {
+        ChatOptions {
+            model: self.model.clone(),
+            ..Default::default()
+        }
+    }
+
+    /// 单次流式调用（不含重试）：增量交给 `on_delta`，返回拼接后的完整文本。
+    async fn chat(
+        &self,
+        messages: &[ChatMessage],
+        on_delta: &mut (dyn FnMut(&str) + Send),
+    ) -> std::result::Result<String, AiError> {
+        let provider = self.provider.as_ref().ok_or_else(Self::not_configured)?;
+        let options = self.options();
+        provider.chat_stream(messages, &options, on_delta).await
+    }
+
+    /// 流式调用 + 请求阶段自动重试（网关统一，design）。
+    async fn chat_with_retry(&self, messages: &[ChatMessage]) -> std::result::Result<String, AiError> {
+        with_request_retry(self.max_retries, || async {
+            let mut sink = |_: &str| {};
+            self.chat(messages, &mut sink).await
+        })
+        .await
+    }
+
+    /// 中文需求 → 命令 + 逐段解释 + 风险标签（S4）。
+    ///
+    /// - 请求阶段失败自动重试（网络/超时/5xx）；断流返回
+    ///   `GenerationOutcome::Interrupted` 保留已收内容（不回落）；
+    /// - 结构化解析失败重试一次（design），仍失败返回 `AiError::Parse`。
+    pub async fn generate_command(
+        &self,
+        request: &str,
+    ) -> std::result::Result<GenerationOutcome, AiError> {
+        let mut messages = vec![
+            ChatMessage::system(command_system_prompt()),
+            ChatMessage::user(command_user_prompt(request)),
+        ];
+        let text = match self.chat_with_retry(&messages).await {
+            Ok(t) => t,
+            Err(AiError::StreamInterrupted { partial, .. }) => {
+                return Ok(GenerationOutcome::Interrupted { partial });
+            }
+            Err(e) => return Err(e),
+        };
+        match parse_generated_command(&text) {
+            Ok(generated) => return Ok(GenerationOutcome::Ai(generated)),
+            Err(first_error) => {
+                // 解析失败重试一次：附原输出与纠错要求（design）
+                messages.push(ChatMessage::assistant(text));
+                messages.push(ChatMessage::user(format!(
+                    "{}\n解析错误：{first_error}",
+                    parse_retry_prompt()
+                )));
+            }
+        }
+        let text = match self.chat_with_retry(&messages).await {
+            Ok(t) => t,
+            Err(AiError::StreamInterrupted { partial, .. }) => {
+                return Ok(GenerationOutcome::Interrupted { partial });
+            }
+            Err(e) => return Err(e),
+        };
+        parse_generated_command(&text)
+            .map(GenerationOutcome::Ai)
+            .map_err(|e| AiError::Parse(format!("结构化解析失败（已重试一次）：{e}")))
+    }
+}
+
+fn ai_error_to_core(e: AiError) -> CoreError {
+    CoreError::Execution(e.to_string())
+}
+
+/// 需求→命令的一次生成结果。
+#[derive(Debug, Clone, PartialEq)]
+pub enum GenerationOutcome {
+    /// AI 结构化生成成功。
+    Ai(GeneratedCommand),
+    /// 流式中断：保留已收内容，走重试入口（不回落，S7 口径）。
+    Interrupted { partial: String },
+}
+
+/// AI 生成的命令卡片数据（design：命令、解释段落数组、风险标签）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneratedCommand {
+    pub command: String,
+    /// 逐段中文解释（管道每段、每个参数）。
+    pub segments: Vec<CommandSegment>,
+    /// 模型给出的风险标签（仅展示参考；最终以安全闸门分级为准）。
+    pub risk_tags: Vec<String>,
+}
+
+/// 一段解释：命令组成部分 → 中文说明。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandSegment {
+    pub part: String,
+    pub explanation: String,
+}
+
+/// 需求→命令生成的系统 prompt（S4：结构化 JSON 约束 + 逐段解释要求）。
+pub fn command_system_prompt() -> &'static str {
+    "你是 Windows PowerShell 命令专家，服务不懂命令行的中文用户。用户用中文描述需求，\
+你返回一条可直接执行的 PowerShell 命令，并逐段中文解释（管道每一段、每个参数都要覆盖）。\n\
+只输出一个 JSON 对象，禁止输出其他文字或代码围栏，格式：\n\
+{\"command\":\"完整命令\",\"explanations\":[{\"part\":\"命令组成部分\",\"explanation\":\"中文解释\"}],\"risk_tags\":[\"安全\"、\"需确认\"、\"危险\"中的一个或多个]}\n\
+explanations 必须覆盖命令的每个组成部分；risk_tags 仅供展示参考，最终以本地安全闸门分级为准。"
+}
+
+/// 需求→命令生成的用户 prompt。
+pub fn command_user_prompt(request: &str) -> String {
+    format!("用户需求：{request}")
+}
+
+/// 解析失败后的纠错要求（重试一次，design）。
+pub fn parse_retry_prompt() -> &'static str {
+    "上一次输出无法解析为要求的 JSON。请严格只输出一个符合格式的 JSON 对象：\
+{\"command\":...,\"explanations\":[...],\"risk_tags\":[...]}，不要任何其他文字。"
+}
+
+/// 从模型输出提取首个 `{` 到末个 `}` 的 JSON 文本（容忍代码围栏与多余文字）。
+fn extract_json_object(text: &str) -> std::result::Result<&str, String> {
+    let start = text.find('{').ok_or("输出中没有 JSON 对象")?;
+    let end = text.rfind('}').ok_or("JSON 对象不完整")?;
+    if end < start {
+        return Err("JSON 对象不完整".into());
+    }
+    Ok(&text[start..=end])
+}
+
+/// 解析模型输出的结构化生成结果（命令非空、解释逐段非空、风险标签非空）。
+pub fn parse_generated_command(text: &str) -> std::result::Result<GeneratedCommand, String> {
+    let json_text = extract_json_object(text)?;
+    let v: Value =
+        serde_json::from_str(json_text).map_err(|e| format!("JSON 解析失败：{e}"))?;
+
+    let command = v
+        .get("command")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    if command.is_empty() {
+        return Err("缺少 command 字段或命令为空".into());
+    }
+
+    let Some(items) = v.get("explanations").and_then(Value::as_array) else {
+        return Err("缺少 explanations 数组".into());
+    };
+    let mut segments = Vec::new();
+    for item in items {
+        let part = item
+            .get("part")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let explanation = item
+            .get("explanation")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if part.is_empty() || explanation.is_empty() {
+            return Err("explanations 存在空 part 或空 explanation".into());
+        }
+        segments.push(CommandSegment { part, explanation });
+    }
+    if segments.is_empty() {
+        return Err("explanations 为空（必须逐段解释）".into());
+    }
+
+    let Some(tag_items) = v.get("risk_tags").and_then(Value::as_array) else {
+        return Err("缺少 risk_tags 数组".into());
+    };
+    let mut risk_tags = Vec::new();
+    for item in tag_items {
+        if let Some(tag) = item.as_str() {
+            let tag = tag.trim();
+            if !tag.is_empty() && !risk_tags.iter().any(|t| t == tag) {
+                risk_tags.push(tag.to_string());
+            }
+        }
+    }
+    if risk_tags.is_empty() {
+        return Err("risk_tags 为空（必须附风险标签）".into());
+    }
+
+    Ok(GeneratedCommand {
+        command,
+        segments,
+        risk_tags,
+    })
+}
