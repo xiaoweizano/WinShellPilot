@@ -1,0 +1,549 @@
+//! Rust 控制器（任务 1.2）：tokio 桥接核心异步 API 与 UI 事件。
+//!
+//! 控制器是纯 Rust 状态机（不持有 Slint 类型，可独立自动化测试）：
+//! - 状态：标签页（命令卡片、输出区、历史）、输入模式、待确认执行；
+//! - 异步：AI 生成与命令执行在 tokio 任务中运行，完成后经 apply_* 落状态
+//!   并在锁外通知监听者；生产绑定层把监听接到 `slint::invoke_from_event_loop`。
+//!
+//! 安全闸门不变量（product 跨变更不变量）：任何命令（AI 生成或用户输入）
+//! 都不静默自动执行；「需确认」及以上分级必须二次确认后才执行。
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use win_ps_core::ai::gateway::AiGateway;
+use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
+use win_ps_core::gate::{CoreEngine, ExecutionRequest};
+use win_ps_core::history::{CommandSource, ExecutionStatus, HistoryEntry};
+use win_ps_core::CoreError;
+
+/// 输入模式：Enter 行为由模式决定（S10）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputMode {
+    Ai,
+    Command,
+}
+
+/// 命令卡片的执行状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardStatus {
+    /// 待执行。
+    Ready,
+    /// 二次确认中（需确认及以上分级，未经确认不执行）。
+    AwaitingConfirmation,
+    Executing,
+    Succeeded,
+    Failed,
+    Aborted,
+}
+
+impl CardStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            CardStatus::Ready => "待执行",
+            CardStatus::AwaitingConfirmation => "待确认",
+            CardStatus::Executing => "执行中…",
+            CardStatus::Succeeded => "执行完成",
+            CardStatus::Failed => "执行失败",
+            CardStatus::Aborted => "已中止",
+        }
+    }
+}
+
+/// 一张命令卡片。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Card {
+    pub id: u64,
+    pub command: String,
+    pub status: CardStatus,
+    /// 修复命令卡片（诊断产出）：须确认才执行，不自动执行（S4）。
+    pub is_fix: bool,
+}
+
+/// 输出区阶段。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OutputPhase {
+    Idle,
+    Streaming,
+    Succeeded,
+    /// 执行失败（含退出码；被中止时为 `None`）。
+    Failed(Option<i32>),
+    Aborted,
+}
+
+impl OutputPhase {
+    pub fn label(&self) -> String {
+        match self {
+            OutputPhase::Idle => "就绪".into(),
+            OutputPhase::Streaming => "执行中…".into(),
+            OutputPhase::Succeeded => "命令完成".into(),
+            OutputPhase::Failed(Some(code)) => format!("命令失败（退出码 {code}）"),
+            OutputPhase::Failed(None) => "命令失败".into(),
+            OutputPhase::Aborted => "已中止".into(),
+        }
+    }
+
+    /// 是否执行失败（触发自动诊断，S4）。
+    pub fn is_failed(&self) -> bool {
+        matches!(self, OutputPhase::Failed(_))
+    }
+}
+
+/// 一条历史侧栏条目。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryItem {
+    pub command: String,
+    pub detail: String,
+}
+
+impl HistoryItem {
+    fn from_entry(entry: &HistoryEntry) -> Self {
+        let status_text = match entry.status {
+            ExecutionStatus::Completed => match entry.exit_code {
+                Some(0) | None => "完成".to_string(),
+                Some(code) => format!("失败（退出码 {code}）"),
+            },
+            ExecutionStatus::Aborted => "已中止".to_string(),
+        };
+        let source_text = match entry.source {
+            CommandSource::User => "手输",
+            CommandSource::Ai => "AI",
+        };
+        Self {
+            command: entry.command.clone(),
+            detail: format!("{source_text} · {status_text}"),
+        }
+    }
+}
+
+/// 待确认的执行（二次确认弹窗数据；consequence 为闸门分级固定中文模板）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingExec {
+    pub command: String,
+    pub source: CommandSource,
+    pub card_id: Option<u64>,
+    /// 风险分级（`RiskLevel::as_str`）。
+    pub level: &'static str,
+    /// 固定中文后果模板文案（不使用模型文案）。
+    pub consequence: String,
+}
+
+/// 一个标签页的 UI 状态。
+#[derive(Debug, Clone)]
+pub struct TabState {
+    pub session_id: String,
+    pub title: String,
+    /// 当前工作目录展示（会话状态只读查询）。
+    pub cwd_label: String,
+    pub cards: Vec<Card>,
+    pub output_command: String,
+    pub output_lines: Vec<String>,
+    pub output_phase: OutputPhase,
+    pub history: Vec<HistoryItem>,
+    /// AI 生成中（流式进度指示）。
+    pub generating: bool,
+    /// 有执行中任务（关闭标签确认的依据，S7）。
+    pub executing: bool,
+    pub pending_execution: Option<PendingExec>,
+}
+
+/// 控制器装配配置。
+pub struct ControllerConfig {
+    pub engine: Arc<CoreEngine>,
+    pub gateway: Arc<AiGateway>,
+    pub runtime: tokio::runtime::Handle,
+}
+
+/// Rust 控制器：状态归它，UI 只读快照与回调。
+pub struct Controller {
+    inner: Arc<Mutex<Inner>>,
+    engine: Arc<CoreEngine>,
+    gateway: Arc<AiGateway>,
+    runtime: tokio::runtime::Handle,
+}
+
+struct Inner {
+    tabs: Vec<TabState>,
+    active: usize,
+    mode: InputMode,
+    input_text: String,
+    next_card_id: u64,
+    /// 每个标签的执行中止句柄 + 代次（停止入口与关闭标签中止任务，S7/S8；
+    /// 代次防止旧执行收尾时误删新执行的句柄）。
+    executors: HashMap<usize, (u64, Aborter)>,
+    executor_seq: u64,
+    listeners: Vec<Arc<dyn Fn() + Send + Sync>>,
+}
+
+/// 锁内改状态，锁外通知（监听者可安全回读快照）。
+fn apply<F: FnOnce(&mut Inner)>(inner: &Arc<Mutex<Inner>>, f: F) {
+    let listeners = {
+        let mut g = inner.lock().expect("controller lock");
+        f(&mut g);
+        g.listeners.clone()
+    };
+    for l in listeners {
+        l();
+    }
+}
+
+impl Controller {
+    /// 构造（不建标签；生产入口随后调 `new_tab`）。
+    pub fn new(config: ControllerConfig) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(Inner {
+                tabs: Vec::new(),
+                active: 0,
+                mode: InputMode::Ai,
+                input_text: String::new(),
+                next_card_id: 0,
+                executors: HashMap::new(),
+                executor_seq: 0,
+                listeners: Vec::new(),
+            })),
+            engine: config.engine,
+            gateway: config.gateway,
+            runtime: config.runtime,
+        }
+    }
+
+    /// 注册状态变更监听（在锁外调用；生产绑定层转发到 UI 线程刷新）。
+    pub fn add_listener(&self, f: Arc<dyn Fn() + Send + Sync>) {
+        self.inner.lock().expect("controller lock").listeners.push(f);
+    }
+
+    // ---------- 快照查询（绑定层与测试用） ----------
+
+    pub fn mode(&self) -> InputMode {
+        self.inner.lock().expect("controller lock").mode
+    }
+
+    pub fn set_mode(&self, mode: InputMode) {
+        apply(&self.inner, |g| g.mode = mode);
+    }
+
+    pub fn input_text(&self) -> String {
+        self.inner.lock().expect("controller lock").input_text.clone()
+    }
+
+    pub fn set_input_text(&self, text: impl Into<String>) {
+        apply(&self.inner, |g| g.input_text = text.into());
+    }
+
+    pub fn active_index(&self) -> usize {
+        self.inner.lock().expect("controller lock").active
+    }
+
+    pub fn tab_count(&self) -> usize {
+        self.inner.lock().expect("controller lock").tabs.len()
+    }
+
+    pub fn active_tab(&self) -> Option<TabState> {
+        let g = self.inner.lock().expect("controller lock");
+        g.tabs.get(g.active).cloned()
+    }
+
+    pub fn tab(&self, index: usize) -> Option<TabState> {
+        self.inner.lock().expect("controller lock").tabs.get(index).cloned()
+    }
+
+    // ---------- 标签基础（多标签生命周期在 4.1 完善） ----------
+
+    /// 新建标签页并激活：创建核心会话。
+    pub fn new_tab(&self) {
+        let session_id = self.engine.create_session();
+        apply(&self.inner, |g| {
+            let index = g.tabs.len() + 1;
+            g.tabs.push(TabState {
+                session_id,
+                title: format!("标签 {index}"),
+                cwd_label: "默认目录".into(),
+                cards: Vec::new(),
+                output_command: String::new(),
+                output_lines: Vec::new(),
+                output_phase: OutputPhase::Idle,
+                history: Vec::new(),
+                generating: false,
+                executing: false,
+                pending_execution: None,
+            });
+            g.active = g.tabs.len() - 1;
+        });
+    }
+
+    /// 切换激活标签。
+    pub fn select_tab(&self, index: usize) {
+        apply(&self.inner, |g| {
+            if index < g.tabs.len() {
+                g.active = index;
+            }
+        });
+    }
+
+    // ---------- 执行管道（tokio 桥接核心，S2） ----------
+
+    /// 提交一条命令执行（AI 卡片与命令模式共用，同走安全闸门）。
+    ///
+    /// `confirmed=false` 时「需确认」及以上分级进入待确认状态（不执行、
+    /// 不写历史）；`confirmed=true` 表示用户已在确认弹窗确认。
+    pub fn execute_command(
+        &self,
+        command: &str,
+        source: CommandSource,
+        confirmed: bool,
+        card_id: Option<u64>,
+    ) {
+        let (session_id, tab_index) = {
+            let g = self.inner.lock().expect("controller lock");
+            match g.tabs.get(g.active) {
+                Some(tab) => (tab.session_id.clone(), g.active),
+                None => return,
+            }
+        };
+        let inner = Arc::clone(&self.inner);
+        let engine = Arc::clone(&self.engine);
+        let req = ExecutionRequest {
+            session_id,
+            command: command.to_string(),
+            source,
+            confirmed,
+        };
+        let command_text = command.to_string();
+        self.runtime.spawn(async move {
+            match engine.submit_streaming(&req).await {
+                Ok(started) => {
+                    let aborter = started.execution;
+                    let generation = {
+                        let mut g = inner.lock().expect("controller lock");
+                        g.executor_seq += 1;
+                        let generation = g.executor_seq;
+                        g.executors.insert(tab_index, (generation, aborter.clone()));
+                        generation
+                    };
+                    begin_streaming(&inner, tab_index, &command_text, card_id);
+                    let mut events = started.events;
+                    let mut meta: Option<ExecutionMeta> = None;
+                    while let Some(event) = events.recv().await {
+                        match event {
+                            ExecEvent::Output { stream, line } => {
+                                push_output(&inner, tab_index, stream, line);
+                            }
+                            ExecEvent::Finished(m) => {
+                                meta = Some(m);
+                                break;
+                            }
+                        }
+                    }
+                    clear_aborter(&inner, tab_index, generation);
+                    if let Some(meta) = meta {
+                        finish_streaming(&engine, &inner, tab_index, card_id, &meta);
+                    }
+                }
+                Err(CoreError::ConfirmationRequired { level, consequence }) => {
+                    require_confirmation(
+                        &inner,
+                        tab_index,
+                        command_text,
+                        source,
+                        card_id,
+                        level.as_str(),
+                        consequence,
+                    );
+                }
+                Err(_) => {
+                    // 空命令 / 未知会话等入口错误：不改变输出区状态
+                    //（空文本提交在输入层已被拦住，此处仅兜底）。
+                }
+            }
+        });
+    }
+
+    /// 确认待确认的执行（二次确认弹窗「仍要执行」，S2/S9）。
+    pub fn confirm_execute(&self) {
+        let pending = {
+            let mut g = self.inner.lock().expect("controller lock");
+            let active = g.active;
+            g.tabs.get_mut(active).and_then(|t| t.pending_execution.take())
+        };
+        if let Some(pending) = pending {
+            self.execute_command(&pending.command, pending.source, true, pending.card_id);
+        }
+    }
+
+    /// 取消待确认的执行（不执行、不写历史；卡片回「待执行」，S9）。
+    pub fn cancel_execute(&self) {
+        apply(&self.inner, |g| {
+            if let Some(tab) = g.tabs.get_mut(g.active) {
+                if let Some(pending) = tab.pending_execution.take() {
+                    if let Some(card_id) = pending.card_id {
+                        if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+                            card.status = CardStatus::Ready;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    /// 停止执行中的命令（输出区停止入口，S8）。
+    pub fn stop_execution(&self) {
+        let aborter = {
+            let mut g = self.inner.lock().expect("controller lock");
+            let active = g.active;
+            g.executors.remove(&active).map(|(_, a)| a)
+        };
+        if let Some(aborter) = aborter {
+            self.runtime.spawn(async move {
+                aborter.abort().await;
+            });
+        }
+    }
+
+    /// 卡片「执行」按钮（S2）：以 AI 来源提交（来源仅作记录，闸门同规则）。
+    pub fn execute_card(&self, card_id: u64) {
+        let command = {
+            let g = self.inner.lock().expect("controller lock");
+            let tab = match g.tabs.get(g.active) {
+                Some(t) => t,
+                None => return,
+            };
+            match tab.cards.iter().find(|c| c.id == card_id) {
+                Some(card)
+                    if matches!(
+                        card.status,
+                        CardStatus::Ready
+                            | CardStatus::Failed
+                            | CardStatus::Aborted
+                            | CardStatus::AwaitingConfirmation
+                    ) =>
+                {
+                    card.command.clone()
+                }
+                _ => return,
+            }
+        };
+        self.execute_command(&command, CommandSource::Ai, false, Some(card_id));
+    }
+}
+
+// ---------- 状态落定（在 tokio 任务中调用；apply 保证锁外通知） ----------
+
+fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_index: usize, command: &str, card_id: Option<u64>) {
+    apply(inner, |g| {
+        let Some(tab) = g.tabs.get_mut(tab_index) else {
+            return;
+        };
+        tab.pending_execution = None;
+        tab.output_command = command.to_string();
+        tab.output_lines.clear();
+        tab.output_phase = OutputPhase::Streaming;
+        tab.executing = true;
+        if let Some(card_id) = card_id {
+            if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+                card.status = CardStatus::Executing;
+            }
+        }
+    });
+}
+
+fn push_output(inner: &Arc<Mutex<Inner>>, tab_index: usize, stream: StreamKind, line: String) {
+    apply(inner, |g| {
+        let Some(tab) = g.tabs.get_mut(tab_index) else {
+            return;
+        };
+        // stderr 行加前缀区分（合并展示；诊断取报错文本时按前缀聚合）
+        match stream {
+            StreamKind::Stderr => tab.output_lines.push(format!("[stderr] {line}")),
+            StreamKind::Stdout => tab.output_lines.push(line),
+        }
+    });
+}
+
+fn finish_streaming(
+    engine: &Arc<CoreEngine>,
+    inner: &Arc<Mutex<Inner>>,
+    tab_index: usize,
+    card_id: Option<u64>,
+    meta: &ExecutionMeta,
+) {
+    apply(inner, |g| {
+        let Some(tab) = g.tabs.get_mut(tab_index) else {
+            return;
+        };
+        tab.executing = false;
+        tab.output_phase = if meta.aborted {
+            OutputPhase::Aborted
+        } else {
+            match meta.exit_code {
+                Some(0) => OutputPhase::Succeeded,
+                other => OutputPhase::Failed(other),
+            }
+        };
+        if let Some(card_id) = card_id {
+            if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+                card.status = if meta.aborted {
+                    CardStatus::Aborted
+                } else {
+                    match meta.exit_code {
+                        Some(0) => CardStatus::Succeeded,
+                        _ => CardStatus::Failed,
+                    }
+                };
+            }
+        }
+        // 完成后刷新历史侧栏与工作目录展示（会话状态只读查询）
+        refresh_history_locked(engine, tab);
+        refresh_cwd_locked(engine, tab);
+    });
+}
+
+fn require_confirmation(
+    inner: &Arc<Mutex<Inner>>,
+    tab_index: usize,
+    command: String,
+    source: CommandSource,
+    card_id: Option<u64>,
+    level: &'static str,
+    consequence: String,
+) {
+    apply(inner, |g| {
+        let Some(tab) = g.tabs.get_mut(tab_index) else {
+            return;
+        };
+        tab.pending_execution = Some(PendingExec {
+            command: command.clone(),
+            source,
+            card_id,
+            level,
+            consequence,
+        });
+        if let Some(card_id) = card_id {
+            if let Some(card) = tab.cards.iter_mut().find(|c| c.id == card_id) {
+                card.status = CardStatus::AwaitingConfirmation;
+            }
+        }
+    });
+}
+
+fn clear_aborter(inner: &Arc<Mutex<Inner>>, tab_index: usize, generation: u64) {
+    let mut g = inner.lock().expect("controller lock");
+    // 仅当代次匹配才移除（stop 已移除或新执行已覆盖时跳过）
+    if g.executors.get(&tab_index).map(|(gen, _)| *gen) == Some(generation) {
+        g.executors.remove(&tab_index);
+    }
+}
+
+fn refresh_history_locked(engine: &CoreEngine, tab: &mut TabState) {
+    if let Ok(entries) = engine.recent_history(Some(&tab.session_id), 50) {
+        tab.history = entries.iter().map(HistoryItem::from_entry).collect();
+    }
+}
+
+fn refresh_cwd_locked(engine: &CoreEngine, tab: &mut TabState) {
+    if let Ok(state) = engine.session_state(&tab.session_id) {
+        tab.cwd_label = match state.cwd {
+            Some(cwd) => cwd.display().to_string(),
+            None => "默认目录".into(),
+        };
+    }
+}
