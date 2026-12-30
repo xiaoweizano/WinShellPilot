@@ -1,0 +1,24 @@
+{
+  "reviewer": "intent-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "用户材料意图 issue User Story 9「API key 加密保存且不在界面层留存副本」与 docs/knowledge/architecture.md「AI key 用 DPAPI 加密存本地」条款涉及凭据的加密存储与使用"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "用户材料 ui-setup proposal「清空历史按钮（点击后弹确认框，写明只清命令历史、不可恢复，确认后才清空并反馈）」涉及不可恢复的批量数据删除"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "用户材料 core-ai proposal「provider 抽象（OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT，另支持 Claude）」依赖外部 AI 服务的接口契约"
+    }
+  ],
+  "findings": []
+}

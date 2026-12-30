@@ -8,17 +8,17 @@
   },
   "artifact_key": "mvp-shell",
   "tier": "HEAVY",
-  "cycle": 5,
+  "cycle": 6,
   "status": "reviewing",
   "source_record": {
-    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\source-manifest.json",
-    "manifest_sha256": "d8dc17ef991ce9439a5418bad9eb52d4936e2b067f62148016a0e23769cf414b",
+    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\6\\source-manifest.json",
+    "manifest_sha256": "9216b762ccc1003062d8908d685c1a3aa0f22598d2b2c0fcbc7c1dbca4c92770",
     "record_kind": "source-manifest",
-    "prepared_cycle": 5
+    "prepared_cycle": 6
   },
   "workflow_runs": {
-    "knowledge_run_id": "run_5e618f786577464ca426996a120612f9",
-    "output_run_id": "run_4baec8b9e6ab49a1aa11c71173e9c655"
+    "knowledge_run_id": "run_763713f268314dc298c797abe5fb2af9",
+    "output_run_id": "run_f75f9bd1463949a094c88534f3c4d37a"
   },
   "question_index": [],
   "rulings": [
@@ -97,6 +97,15 @@
       "cycle": 3,
       "decision": "A",
       "question": "旅程描述写「按 Enter 或采纳候选即直接执行」，验收场景写「选择后补全到输入框」，行为相反，无法同时验收。"
+    },
+    {
+      "finding_id": "I-7",
+      "finding_ids": [
+        "I-7"
+      ],
+      "cycle": 5,
+      "decision": "A",
+      "question": "AI 诊断分析流式生成中途断开时，诊断区按哪种方式处理？"
     }
   ],
   "accepted_risks": [],
@@ -472,13 +481,60 @@
         "I-1"
       ],
       "note": "采纳记录：批准时只核对改动未越出声明文件"
+    },
+    {
+      "topic_id": "T34",
+      "title": "诊断流式中断后行为无条文",
+      "disposition": "ruled",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "I-7"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T35",
+      "title": "兜底失败展示「不可用」提示的新条文，与「失败必出诊断卡片」的验收要求互相冲突",
+      "disposition": "adopted",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "S-15",
+        "A-21"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T36",
+      "title": "卸载承诺保留历史、设置与加密 key，但用户数据放在磁盘哪里从未决定",
+      "disposition": "adopted",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "S-16",
+        "A-20"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T37",
+      "title": "需确认级二次确认无自动化场景",
+      "disposition": "out_of_scope",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "I-8"
+      ],
+      "note": "转给 core-engine 与 ui-main：补「需确认及以上分级命令二次确认」的自动化场景"
     }
   ],
   "ledger_folded_cycles": [
     1,
     2,
     3,
-    4
+    4,
+    5
   ],
   "cycle_history": [
     {
@@ -633,6 +689,34 @@
       "workflow_runs": {
         "knowledge_run_id": "run_698cdfa67cae4fe097834a8f2edfc429",
         "output_run_id": "run_c74b51f431fd4e8db502c43e6963c936"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 5,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\source-manifest.json",
+        "manifest_sha256": "d8dc17ef991ce9439a5418bad9eb52d4936e2b067f62148016a0e23769cf414b",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 5
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "I-7",
+          "finding_ids": [
+            "I-7"
+          ],
+          "track": "merged",
+          "cycle": 5,
+          "question": "AI 诊断分析流式生成中途断开时，诊断区按哪种方式处理？"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_5e618f786577464ca426996a120612f9",
+        "output_run_id": "run_4baec8b9e6ab49a1aa11c71173e9c655"
       },
       "reason": "source-or-protocol-changed"
     }

@@ -1,0 +1,10 @@
+{
+  "track": "intent",
+  "stage": "Review",
+  "completed": 0,
+  "expected": 0,
+  "absent": [],
+  "dropped": [],
+  "note": "意图评审中",
+  "updated_at": "2026-12-30T03:21:37.310Z"
+}
