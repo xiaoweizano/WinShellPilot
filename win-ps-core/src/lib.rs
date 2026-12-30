@@ -5,6 +5,7 @@
 //! GBK 兜底）、安全闸门（风险分级 + 高危二次确认，AI 与手输同规则）、
 //! 命令历史持久化（SQLite）。会话状态只归内核，AI 层与 UI 只读查询。
 
+pub mod classify;
 pub mod encoding;
 pub mod error;
 pub mod executor;
@@ -14,6 +15,7 @@ pub mod probe;
 pub mod session;
 pub mod shell;
 
+pub use classify::{classify, Classification, RiskLevel};
 pub use encoding::{decode_output, UTF8_FORCE_PREFIX};
 pub use error::{CoreError, Result};
 pub use executor::{
