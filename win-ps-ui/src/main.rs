@@ -82,10 +82,17 @@ fn main() {
                 return;
             };
             let text = app.get_input_text().to_string();
-            // Enter 行为由模式决定（S10）：AI 模式生成卡片；命令模式经闸门执行。
-            // （AI 生成流在任务 2.1 接入；此处先接线命令路径。）
-            let _ = controller;
-            let _ = text;
+            // Enter 行为由模式决定（S10）：AI 模式生成卡片；命令模式经闸门执行
+            //（命令路径在任务 2.3 接入）。
+            if matches!(controller.mode(), win_ps_ui::InputMode::Ai) {
+                controller.submit_ai_request(&text);
+            }
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_execute_card(move |card_id| {
+            controller.execute_card(card_id as u64);
         });
     }
 
@@ -105,9 +112,26 @@ fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
         .iter()
         .map(|card| CardData {
             command: card.command.clone().into(),
-            segments: Default::default(),
-            risk_tags: Default::default(),
+            segments: ModelRc::new(VecModel::from(
+                card
+                    .segments
+                    .iter()
+                    .map(|seg| SegmentData {
+                        part: seg.part.clone().into(),
+                        explanation: seg.explanation.clone().into(),
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+            risk_tags: ModelRc::new(VecModel::from(
+                card
+                    .risk_tags
+                    .iter()
+                    .map(|tag| SharedString::from(tag.clone()))
+                    .collect::<Vec<_>>(),
+            )),
             status: card.status.label().into(),
+            local_mode: card.local_mode,
+            partial: card.partial.clone().into(),
         })
         .collect();
     app.set_cards(ModelRc::new(VecModel::from(cards)));
@@ -129,6 +153,7 @@ fn refresh(app: &AppWindow, controller: &Arc<win_ps_ui::Controller>) {
     )));
     app.set_command_mode(matches!(controller.mode(), win_ps_ui::InputMode::Command));
     app.set_input_text(controller.input_text().into());
+    app.set_generating_hint(if tab.generating { "AI 生成中…".into() } else { String::new().into() });
     let mode_hint = match controller.mode() {
         win_ps_ui::InputMode::Ai => "Enter 交给 AI",
         win_ps_ui::InputMode::Command => "Enter 经安全闸门执行",

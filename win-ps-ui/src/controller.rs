@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use win_ps_core::ai::gateway::AiGateway;
+use win_ps_core::ai::gateway::{AiGateway, GenerationOutcome};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
 use win_ps_core::gate::{CoreEngine, ExecutionRequest};
 use win_ps_core::history::{CommandSource, ExecutionStatus, HistoryEntry};
@@ -35,6 +35,8 @@ pub enum CardStatus {
     Succeeded,
     Failed,
     Aborted,
+    /// AI 生成中断：卡片保留已收内容（partial），走重试入口（S5）。
+    Interrupted,
 }
 
 impl CardStatus {
@@ -46,8 +48,16 @@ impl CardStatus {
             CardStatus::Succeeded => "执行完成",
             CardStatus::Failed => "执行失败",
             CardStatus::Aborted => "已中止",
+            CardStatus::Interrupted => "生成中断",
         }
     }
+}
+
+/// 一段解释：命令组成部分 → 中文说明。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardSegment {
+    pub part: String,
+    pub explanation: String,
 }
 
 /// 一张命令卡片。
@@ -55,7 +65,15 @@ impl CardStatus {
 pub struct Card {
     pub id: u64,
     pub command: String,
+    /// 逐段中文解释（管道每段、每个参数）。
+    pub segments: Vec<CardSegment>,
+    /// 风险标签（AI 卡片为模型标签，仅展示参考；本地模式卡片为本地分级）。
+    pub risk_tags: Vec<String>,
     pub status: CardStatus,
+    /// 本地模式卡片（AI 请求阶段失败回落速查库，标注「本地模式」）。
+    pub local_mode: bool,
+    /// AI 断流保留的已收内容（Interrupted 状态，S5）。
+    pub partial: String,
     /// 修复命令卡片（诊断产出）：须确认才执行，不自动执行（S4）。
     pub is_fix: bool,
 }
@@ -142,6 +160,8 @@ pub struct TabState {
     pub history: Vec<HistoryItem>,
     /// AI 生成中（流式进度指示）。
     pub generating: bool,
+    /// 最近一次 AI 生成请求原文（重试入口复用，S5）。
+    pub last_ai_request: Option<String>,
     /// 有执行中任务（关闭标签确认的依据，S7）。
     pub executing: bool,
     pub pending_execution: Option<PendingExec>,
@@ -264,6 +284,7 @@ impl Controller {
                 output_phase: OutputPhase::Idle,
                 history: Vec::new(),
                 generating: false,
+                last_ai_request: None,
                 executing: false,
                 pending_execution: None,
             });
@@ -277,6 +298,94 @@ impl Controller {
             if index < g.tabs.len() {
                 g.active = index;
             }
+        });
+    }
+
+    // ---------- AI 生成流（任务 2.1，S1） ----------
+
+    /// 提交一条中文需求给 AI 生成命令卡片（「AI 需求」模式回车，S1/S10）。
+    ///
+    /// - AI 结构化生成成功 → 新命令卡片（命令、逐段解释、风险标签，待执行）；
+    /// - AI 请求阶段失败（未配 key、断网等）→ 回落本地速查库，卡片标注
+    ///   「本地模式」（proposal 降级路径）；
+    /// - 流式中断 → 卡片保留已收内容（partial），状态「生成中断」（S5，
+    ///   重试入口在任务 3.3 接入）。
+    pub fn submit_ai_request(&self, request: &str) {
+        let request_text = request.trim().to_string();
+        if request_text.is_empty() {
+            return;
+        }
+        let gateway = Arc::clone(&self.gateway);
+        let inner = Arc::clone(&self.inner);
+        self.runtime.spawn(async move {
+            // 生成中：流式进度指示（任务 2.1「流式生成状态」）
+            apply(&inner, |g| {
+                if let Some(tab) = g.tabs.get_mut(g.active) {
+                    tab.generating = true;
+                    tab.last_ai_request = Some(request_text.clone());
+                }
+            });
+            let outcome = gateway.generate_command(&request_text).await;
+            apply(&inner, |g| {
+                let Some(tab) = g.tabs.get_mut(g.active) else {
+                    return;
+                };
+                tab.generating = false;
+                let id = g.next_card_id;
+                g.next_card_id += 1;
+                let card = match outcome {
+                    Ok(GenerationOutcome::Ai(generated)) => Card {
+                        id,
+                        command: generated.command,
+                        segments: generated
+                            .segments
+                            .into_iter()
+                            .map(|s| CardSegment {
+                                part: s.part,
+                                explanation: s.explanation,
+                            })
+                            .collect(),
+                        risk_tags: generated.risk_tags,
+                        status: CardStatus::Ready,
+                        local_mode: false,
+                        partial: String::new(),
+                        is_fix: false,
+                    },
+                    Ok(GenerationOutcome::Local(local)) => {
+                        let Some(entry) = local.entries.first() else {
+                            // 速查库未命中：不建卡片（生成指示已收起）
+                            return;
+                        };
+                        let classification = win_ps_core::classify(entry.command);
+                        Card {
+                            id,
+                            command: entry.command.to_string(),
+                            segments: vec![CardSegment {
+                                part: entry.command.to_string(),
+                                explanation: entry.explanation.to_string(),
+                            }],
+                            risk_tags: vec![risk_label(classification.level).to_string()],
+                            status: CardStatus::Ready,
+                            local_mode: true,
+                            partial: String::new(),
+                            is_fix: false,
+                        }
+                    }
+                    Ok(GenerationOutcome::Interrupted { partial }) => Card {
+                        id,
+                        command: String::new(),
+                        segments: Vec::new(),
+                        risk_tags: Vec::new(),
+                        status: CardStatus::Interrupted,
+                        local_mode: false,
+                        partial,
+                        is_fix: false,
+                    },
+                    // 结构化解析两次失败（罕见）：无卡片，生成指示收起
+                    Err(_) => return,
+                };
+                tab.cards.push(card);
+            });
         });
     }
 
@@ -545,5 +654,15 @@ fn refresh_cwd_locked(engine: &CoreEngine, tab: &mut TabState) {
             Some(cwd) => cwd.display().to_string(),
             None => "默认目录".into(),
         };
+    }
+}
+
+/// 本地分级 → 中文风险标签（本地模式卡片展示用；AI 卡片用模型标签）。
+fn risk_label(level: win_ps_core::classify::RiskLevel) -> &'static str {
+    use win_ps_core::classify::RiskLevel;
+    match level {
+        RiskLevel::Safe => "安全",
+        RiskLevel::NeedsConfirmation => "需确认",
+        RiskLevel::Dangerous => "危险",
     }
 }

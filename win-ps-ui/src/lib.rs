@@ -6,6 +6,6 @@
 pub mod controller;
 
 pub use controller::{
-    Card, CardStatus, Controller, ControllerConfig, HistoryItem, InputMode, OutputPhase,
-    PendingExec, TabState,
+    Card, CardSegment, CardStatus, Controller, ControllerConfig, HistoryItem, InputMode,
+    OutputPhase, PendingExec, TabState,
 };

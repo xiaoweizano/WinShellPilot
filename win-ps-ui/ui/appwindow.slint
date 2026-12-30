@@ -12,6 +12,8 @@ export struct CardData {
     segments: [SegmentData],
     risk-tags: [string],
     status: string,
+    local-mode: bool,
+    partial: string,
 }
 
 export struct HistoryData {
@@ -37,6 +39,9 @@ export component AppWindow inherits Window {
 
     callback submit-input();
     callback toggle-mode();
+    callback execute-card(int);
+
+    in property <string> generating-hint;
 
     VerticalLayout {
         HorizontalLayout {
@@ -48,26 +53,104 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         alignment: start;
                         ListView {
-                            for card in cards: Rectangle {
+                            for card[i] in cards: Rectangle {
                                 background: white;
                                 border-radius: 6px;
                                 VerticalLayout {
                                     padding: 10px;
-                                    spacing: 4px;
+                                    spacing: 6px;
+                                    // 风险标签行（AI 模型标签或本地分级标签）
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        alignment: start;
+                                        for tag in card.risk-tags: Rectangle {
+                                            border-radius: 4px;
+                                            background: tag == "危险" ? #fee2e2 : (tag == "需确认" ? #fef3c7 : #dcfce7);
+                                            width: 44px;
+                                            height: 20px;
+                                            Text {
+                                                text: tag;
+                                                font-size: 10px;
+                                                color: tag == "危险" ? #b91c1c : (tag == "需确认" ? #92400e : #166534);
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Text {
+                                            visible: card.local-mode;
+                                            text: "本地模式";
+                                            font-size: 10px;
+                                            color: #6b7280;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: card.status;
+                                            font-size: 10px;
+                                            color: #6b7280;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    // 命令代码块
+                                    Rectangle {
+                                        background: #1f2937;
+                                        border-radius: 4px;
+                                        HorizontalLayout {
+                                            padding: 8px;
+                                            Text {
+                                                text: card.command;
+                                                color: #f9fafb;
+                                                font-family: "Consolas";
+                                                font-size: 13px;
+                                                wrap: word-wrap;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    // AI 断流保留的已收内容（生成中断时展示，S5）
                                     Text {
-                                        text: card.command;
+                                        visible: card.partial != "";
+                                        text: "已收到部分内容：" + card.partial;
                                         font-family: "Consolas";
-                                        font-size: 13px;
-                                        color: #111;
+                                        font-size: 11px;
+                                        color: #92400e;
                                         wrap: word-wrap;
                                     }
-                                    Text {
-                                        text: card.status;
-                                        font-size: 11px;
-                                        color: #666;
+                                    // 逐段中文解释
+                                    for seg in card.segments: HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            text: seg.part;
+                                            font-family: "Consolas";
+                                            font-size: 12px;
+                                            color: #374151;
+                                            vertical-alignment: top;
+                                        }
+                                        Text {
+                                            text: seg.explanation;
+                                            font-size: 12px;
+                                            color: #6b7280;
+                                            wrap: word-wrap;
+                                            vertical-alignment: top;
+                                        }
+                                    }
+                                    // 执行按钮
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        Button {
+                                            text: "执行";
+                                            enabled: card.status == "待执行" || card.status == "执行失败" || card.status == "已中止";
+                                            clicked => { root.execute-card(i); }
+                                        }
                                     }
                                 }
                             }
+                        }
+                        // AI 生成中：流式进度指示
+                        Text {
+                            visible: root.generating-hint != "";
+                            text: root.generating-hint;
+                            font-size: 11px;
+                            color: #666;
                         }
                     }
                 }

@@ -8,8 +8,70 @@ mod common;
 use std::time::Duration;
 
 use common::{make_controller, wait_for};
+use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::history::CommandSource;
-use win_ps_ui::OutputPhase;
+use win_ps_ui::{CardStatus, OutputPhase};
+
+/// 合法的结构化生成输出（与 core 测试同形）。
+const GOOD_JSON: &str = r#"{"command":"netstat -ano | findstr :80","explanations":[{"part":"netstat -ano","explanation":"列出所有连接与监听端口及对应 PID"},{"part":"|","explanation":"把前一段输出传给后一段处理"},{"part":"findstr :80","explanation":"筛选包含 :80 的行，即 80 端口相关连接"}],"risk_tags":["安全"]}"#;
+
+/// S1 THEN：在「AI 需求」模式下输入中文需求并回车（AI 可用），界面出现
+/// 命令卡片，包含命令、分段的中文解释和风险标签。
+#[tokio::test]
+async fn s1_ai_generation_shows_command_card() {
+    let (controller, _mock) = make_controller(vec![Ok(vec![GOOD_JSON.to_string()])]);
+
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| !t.cards.is_empty())
+            .unwrap_or(false)
+    })
+    .await;
+
+    let tab = controller.active_tab().unwrap();
+    assert!(!tab.generating, "卡片出现后生成指示应收起");
+    let card = &tab.cards[0];
+    assert_eq!(card.command, "netstat -ano | findstr :80");
+    assert_eq!(card.status, CardStatus::Ready);
+    assert!(!card.local_mode);
+    // 分段解释覆盖命令组成部分
+    let parts: Vec<&str> = card.segments.iter().map(|s| s.part.as_str()).collect();
+    assert!(parts.contains(&"netstat -ano"), "解释段：{parts:?}");
+    assert!(parts.contains(&"findstr :80"), "解释段：{parts:?}");
+    assert!(
+        card.segments.iter().all(|s| !s.explanation.is_empty()),
+        "每段解释非空"
+    );
+    assert_eq!(card.risk_tags, vec!["安全".to_string()], "必须附风险标签");
+}
+
+/// S1 补充（proposal 降级路径）：AI 请求阶段失败 → 回落本地速查库，
+/// 卡片标注「本地模式」，仍包含命令与解释。
+#[tokio::test]
+async fn s1_local_fallback_card_is_labeled_local_mode() {
+    let (controller, _mock) = make_controller(vec![Err(AiError::RequestFailed {
+        kind: RequestFailureKind::Auth,
+        message: "认证失败".into(),
+    })]);
+
+    controller.submit_ai_request("查一下端口占用");
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| !t.cards.is_empty())
+            .unwrap_or(false)
+    })
+    .await;
+
+    let card = &controller.active_tab().unwrap().cards[0];
+    assert!(card.local_mode, "回落卡片必须标注本地模式");
+    assert_eq!(card.command, "netstat -ano | findstr :80", "速查库查端口条目");
+    assert!(!card.segments.is_empty(), "附中文解释");
+    assert!(!card.risk_tags.is_empty(), "附本地分级标签");
+    assert_eq!(card.status, CardStatus::Ready);
+}
 
 /// S2 THEN：点击执行后输出区随执行实时出现输出内容，完成后显示退出状态。
 /// （桥接路径：execute_command → submit_streaming → 事件泵 → 输出行 + 完成状态）
