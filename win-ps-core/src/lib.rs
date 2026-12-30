@@ -9,6 +9,7 @@ pub mod classify;
 pub mod encoding;
 pub mod error;
 pub mod executor;
+pub mod gate;
 pub mod history;
 pub mod internal;
 pub mod probe;
@@ -19,9 +20,10 @@ pub use classify::{classify, Classification, RiskLevel};
 pub use encoding::{decode_output, UTF8_FORCE_PREFIX};
 pub use error::{CoreError, Result};
 pub use executor::{
-    spawn_execution, ExecutionHandle, ExecutionMeta, ExecutionResult, ExecEvent, SpawnSpec,
-    StreamKind,
+    spawn_execution, Aborter, ExecutionHandle, ExecutionMeta, ExecutionResult, ExecEvent,
+    SpawnSpec, StreamKind,
 };
+pub use gate::{CoreEngine, ExecutionRequest, StartedExecution, SubmitOutcome};
 pub use history::{
     CommandSource, ExecutionStatus, HistoryEntry, HistoryStore, NewHistoryEntry,
 };

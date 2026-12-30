@@ -73,20 +73,20 @@ pub struct SpawnSpec {
     pub probe: Option<SharedCapture>,
 }
 
-/// 执行中任务的句柄：消费实时事件或中止。
-pub struct ExecutionHandle {
-    events: mpsc::Receiver<ExecEvent>,
-    abort_flag: Arc<AtomicBool>,
+/// 中止句柄：与事件流分离，可克隆共享（gate 流式路径把中止交给调用方）。
+#[derive(Clone)]
+pub struct Aborter {
+    flag: Arc<AtomicBool>,
     child: Arc<Mutex<tokio::process::Child>>,
 }
 
-impl ExecutionHandle {
+impl Aborter {
     /// 中止：结束整个进程树（design）。
     ///
     /// `taskkill /T /F` 杀进程树；兜底 `start_kill` 杀主进程。被中止的命令
     /// 由调用方按「已中止」处理，不捕获状态变化。
     pub async fn abort(&self) {
-        self.abort_flag.store(true, Ordering::SeqCst);
+        self.flag.store(true, Ordering::SeqCst);
         let pid = self.child.lock().await.id();
         if let Some(pid) = pid {
             let _ = tokio::time::timeout(
@@ -104,6 +104,24 @@ impl ExecutionHandle {
         if matches!(child.try_wait(), Ok(None)) {
             let _ = child.start_kill();
         }
+    }
+}
+
+/// 执行中任务的句柄：消费实时事件或中止。
+pub struct ExecutionHandle {
+    events: mpsc::Receiver<ExecEvent>,
+    aborter: Aborter,
+}
+
+impl ExecutionHandle {
+    /// 中止（委托内部 Aborter）。
+    pub async fn abort(&self) {
+        self.aborter.abort().await;
+    }
+
+    /// 取可克隆共享的中止句柄（事件流归本句柄独占消费）。
+    pub fn aborter(&self) -> Aborter {
+        self.aborter.clone()
     }
 
     /// 实时事件流（UI 逐行显示用）。
@@ -226,8 +244,10 @@ pub async fn spawn_execution(spec: SpawnSpec) -> Result<ExecutionHandle> {
 
     Ok(ExecutionHandle {
         events: rx,
-        abort_flag,
-        child,
+        aborter: Aborter {
+            flag: abort_flag,
+            child,
+        },
     })
 }
 

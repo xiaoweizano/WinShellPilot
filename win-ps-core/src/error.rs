@@ -10,6 +10,12 @@ pub enum CoreError {
     ShellNotVerified(String),
     Io(std::io::Error),
     Sql(rusqlite::Error),
+    /// 「需确认」及以上分级未经确认：命令未执行，等待用户确认后重新提交。
+    ConfirmationRequired {
+        level: crate::classify::RiskLevel,
+        /// 固定中文后果模板（供确认弹窗直接展示）。
+        consequence: String,
+    },
     /// 调用方传入的请求不合法（空命令、非法内部探测名等）。
     InvalidRequest(String),
     /// 执行管线错误（非命令本身的失败退出）。
@@ -25,6 +31,9 @@ impl fmt::Display for CoreError {
             }
             CoreError::Io(e) => write!(f, "IO 错误：{e}"),
             CoreError::Sql(e) => write!(f, "SQLite 错误：{e}"),
+            CoreError::ConfirmationRequired { level, .. } => {
+                write!(f, "该命令分级为「{}」，需要用户确认后才执行", level.as_str())
+            }
             CoreError::InvalidRequest(msg) => write!(f, "非法请求：{msg}"),
             CoreError::Execution(msg) => write!(f, "执行错误：{msg}"),
         }
