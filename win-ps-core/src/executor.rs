@@ -16,6 +16,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, Mutex};
 
+use crate::encoding::{decode_output, UTF8_FORCE_PREFIX};
 use crate::error::{CoreError, Result};
 use crate::probe::{try_capture_line, SharedCapture};
 
@@ -154,10 +155,12 @@ pub async fn spawn_execution(spec: SpawnSpec) -> Result<ExecutionHandle> {
         return Err(CoreError::InvalidRequest("命令文本为空".into()));
     }
     let mut cmd = Command::new(&spec.shell_path);
-    let command_text = match &spec.probe {
-        Some(_) => crate::probe::append_probe(&spec.command),
-        None => spec.command.clone(),
-    };
+    // UTF-8 强制（design：编码适配优先走启动参数），再接用户命令与可选探测段
+    let mut command_text = String::from(UTF8_FORCE_PREFIX);
+    match &spec.probe {
+        Some(_) => command_text.push_str(&crate::probe::append_probe(&spec.command)),
+        None => command_text.push_str(&spec.command),
+    }
     cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
         .arg(&command_text)
         .stdin(Stdio::null())
@@ -244,8 +247,8 @@ fn spawn_reader<S: tokio::io::AsyncRead + Unpin + Send + 'static>(
             match reader.read_until(b'\n', &mut buf).await {
                 Ok(0) => break, // EOF
                 Ok(_) => {
-                    // 1.2 阶段先 lossy；1.4 接入 encoding 适配后换成正式解码
-                    let text = String::from_utf8_lossy(&buf);
+                    // UTF-8 严格优先，失败按系统代码页兜底（encoding 适配层）
+                    let text = decode_output(&buf);
                     let line = text.trim_end_matches(['\n', '\r']).to_string();
                     if let Some(capture) = &probe {
                         if try_capture_line(&line, capture) {

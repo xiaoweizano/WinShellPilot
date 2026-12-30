@@ -20,18 +20,17 @@ fn spec(command: &str) -> SpawnSpec {
 
 /// S1 THEN：返回的输出包含该文本，退出码与命令实际退出码一致。
 ///
-/// 1.2 阶段先用 ASCII 文本；中文显示由 1.4 编码适配（UTF-8 强制）保证，
-/// 完成后在此补充中文文本断言。
+/// 文本含中文：输出编码由 1.4 的 UTF-8 强制前缀保证。
 #[tokio::test]
 async fn s1_execute_returns_output_and_exit_code() {
-    let handle = spawn_execution(spec("Write-Output 'engine-output-hello'; exit 5"))
+    let handle = spawn_execution(spec("Write-Output '内核输出hello'; exit 5"))
         .await
         .expect("spawn must succeed");
     let result = handle.collect().await;
 
     assert!(!result.aborted);
     assert!(
-        result.stdout.contains("engine-output-hello"),
+        result.stdout.contains("内核输出hello"),
         "stdout: {:?}",
         result.stdout
     );

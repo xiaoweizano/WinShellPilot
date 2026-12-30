@@ -113,3 +113,66 @@ async fn s2_probe_lines_are_hidden_from_user_output() {
     assert!(!result.stdout.contains("__WPCWD__"), "sentinel leaked: {:?}", result.stdout);
     assert!(!result.stdout.contains("__WPENV__"), "sentinel leaked: {:?}", result.stdout);
 }
+
+// ==================== S4：编码适配 ====================
+
+fn system_powershell_51() -> PathBuf {
+    let root = std::env::var_os("SystemRoot").expect("SystemRoot must exist on Windows");
+    let path = PathBuf::from(root).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    assert!(path.is_file(), "system powershell.exe missing: {path:?}");
+    path
+}
+
+/// S4 THEN：5.1 会话输出固定中文文本，返回的 UTF-8 输出与原中文一致、无替换字符。
+///
+/// 管线前缀强制 UTF-8；若前缀失效（输出 GBK），解码侧代码页兕底接住，
+/// 两条路都应得到无替换字符的正确中文。
+#[tokio::test]
+async fn s4_powershell_51_chinese_output_is_clean_utf8() {
+    let spec = spec_with(
+        system_powershell_51(),
+        "Write-Output '中文输出测试，编码适配检查'".to_string(),
+        None,
+        HashMap::new(),
+        Some(probe::new_capture()),
+    );
+    let result = spawn_execution(spec).await.expect("spawn").collect().await;
+
+    assert_eq!(result.exit_code, Some(0), "stderr: {:?}", result.stderr);
+    assert!(
+        result.stdout.contains("中文输出测试，编码适配检查"),
+        "stdout: {:?}",
+        result.stdout
+    );
+    assert!(
+        !result.stdout.contains('\u{fffd}'),
+        "replacement chars in output: {:?}",
+        result.stdout
+    );
+}
+
+/// S4 补充：用户命令把输出编码改回 GBK（936）后仍能正确解码
+/// （UTF-8 严格解码失败 → ANSI 代码页兕底）。
+#[tokio::test]
+async fn s4_falls_back_to_ansi_codepage_when_output_is_gbk() {
+    let spec = spec_with(
+        system_powershell_51(),
+        "[Console]::OutputEncoding=[System.Text.Encoding]::GetEncoding(936); Write-Output '中文输出测试GBK兕底'".to_string(),
+        None,
+        HashMap::new(),
+        Some(probe::new_capture()),
+    );
+    let result = spawn_execution(spec).await.expect("spawn").collect().await;
+
+    assert_eq!(result.exit_code, Some(0), "stderr: {:?}", result.stderr);
+    assert!(
+        result.stdout.contains("中文输出测试GBK兕底"),
+        "stdout: {:?}",
+        result.stdout
+    );
+    assert!(
+        !result.stdout.contains('\u{fffd}'),
+        "replacement chars in output: {:?}",
+        result.stdout
+    );
+}
