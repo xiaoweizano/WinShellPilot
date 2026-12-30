@@ -9,7 +9,7 @@ mod common;
 use common::{build_app, click_id, make_setup_controller};
 use slint::Model;
 use win_ps_core::settings::SettingsStore;
-use win_ps_ui::{ConnectionTest, Controller, OnboardingStep};
+use win_ps_ui::{ConnectionTest, Controller, OnboardingStep, OutputPhase};
 
 /// S1：首次启动展示引导遮罩（产品一句话说明、「配置 AI」与「先不配置，
 /// 直接使用」两个入口）；选「先不配置，直接使用」→ 进入主界面且状态为本地
@@ -487,4 +487,97 @@ async fn s3_local_mode_banner_and_config_entry_open_settings() {
     win_ps_ui::app::refresh(&app, controller);
     assert!(!controller.local_mode(), "配置 key 后不再是本地模式");
     assert!(!app.get_local_mode_visible(), "返回主界面后本地模式标注消失");
+}
+
+/// S4：设置页「清空历史」二次确认——确认框写明只清命令历史、不可恢复；
+/// 确认后全部标签会话都查不到原记录并给出反馈；取消时不发生任何删除。
+#[tokio::test]
+async fn s4_clear_history_requires_confirmation_and_clears_all_tabs() {
+    use std::time::Duration;
+    use win_ps_core::history::CommandSource;
+
+    let fx = make_setup_controller(vec![], true);
+    let controller = &fx.controller;
+    let app = build_app(controller);
+
+    // 两个标签会话各执行一条命令（历史库有多个会话的记录）
+    controller.execute_command("Write-Output '历史一'", CommandSource::User, true, None);
+    common::wait_phase(controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let session_a = controller.tab(0).unwrap().session_id.clone();
+    controller.new_tab();
+    controller.execute_command("Write-Output '历史二'", CommandSource::User, true, None);
+    common::wait_phase(controller, |p| matches!(p, OutputPhase::Succeeded)).await;
+    let session_b = controller.tab(1).unwrap().session_id.clone();
+    assert_ne!(session_a, session_b, "两个标签会话独立");
+    common::wait_for(Duration::from_secs(10), || {
+        fx.history.recent(None, 50).map(|v| v.len() >= 2).unwrap_or(false)
+    })
+    .await;
+    assert_eq!(fx.history.recent(None, 50).unwrap().len(), 2, "历史库有两个会话的记录");
+
+    // 进入设置页，点「清空历史」→ 弹二次确认框（写明只清命令历史、不可恢复）
+    controller.open_settings();
+    win_ps_ui::app::refresh(&app, controller);
+    click_id(&app, "AppWindow::clear-history-button");
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(app.get_clear_history_confirm_visible(), "点清空历史应先弹确认框");
+    assert_eq!(
+        app.get_clear_history_confirm_title(),
+        win_ps_ui::setup::CLEAR_HISTORY_CONFIRM_TITLE
+    );
+    let confirm_text = app.get_clear_history_confirm_text();
+    assert!(
+        confirm_text.contains("只清空命令历史"),
+        "确认框写明只清命令历史：{confirm_text}"
+    );
+    assert!(
+        confirm_text.contains("不可恢复"),
+        "确认框写明不可恢复：{confirm_text}"
+    );
+    assert_eq!(
+        fx.history.recent(None, 50).unwrap().len(),
+        2,
+        "确认前不发生任何删除"
+    );
+
+    // 取消：不发生任何删除
+    click_id(&app, "AppWindow::clear-history-cancel-button");
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(!app.get_clear_history_confirm_visible(), "取消后确认框关闭");
+    assert_eq!(
+        fx.history.recent(None, 50).unwrap().len(),
+        2,
+        "取消时不发生任何删除"
+    );
+    assert_eq!(fx.history.recent(Some(&session_a), 50).unwrap().len(), 1);
+    assert_eq!(fx.history.recent(Some(&session_b), 50).unwrap().len(), 1);
+    assert_eq!(
+        app.get_settings_feedback(),
+        win_ps_ui::setup::CLEAR_HISTORY_CANCELLED_FEEDBACK
+    );
+
+    // 再次点「清空历史」→ 点「确认」：全部标签会话都查不到原记录，并反馈结果
+    click_id(&app, "AppWindow::clear-history-button");
+    win_ps_ui::app::refresh(&app, controller);
+    click_id(&app, "AppWindow::clear-history-confirm-button");
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(!app.get_clear_history_confirm_visible(), "确认后确认框关闭");
+    assert!(
+        fx.history.recent(None, 50).unwrap().is_empty(),
+        "全部会话范围都查不到原记录"
+    );
+    assert!(
+        fx.history.recent(Some(&session_a), 50).unwrap().is_empty(),
+        "标签 A 会话查不到原记录"
+    );
+    assert!(
+        fx.history.recent(Some(&session_b), 50).unwrap().is_empty(),
+        "标签 B 会话查不到原记录"
+    );
+    assert!(controller.tab(0).unwrap().history.is_empty(), "标签 A 历史侧栏清空");
+    assert!(controller.tab(1).unwrap().history.is_empty(), "标签 B 历史侧栏清空");
+    assert_eq!(
+        app.get_settings_feedback(),
+        win_ps_ui::setup::CLEAR_HISTORY_DONE_FEEDBACK
+    );
 }

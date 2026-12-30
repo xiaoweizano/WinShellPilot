@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use crate::setup::{
     connection_failure, default_provider_id, is_known_provider, AiConfigForm, ConnectionFailureKind,
     ConnectionTest, KeyStatus, OnboardingState, OnboardingStep, SettingsView,
+    CLEAR_HISTORY_CANCELLED_FEEDBACK, CLEAR_HISTORY_DONE_FEEDBACK,
 };
 use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
@@ -316,6 +317,8 @@ struct Inner {
     connection_test: ConnectionTest,
     /// 连通测试请求代号（表单变化/重新测试时作废旧结果）。
     connection_seq: u64,
+    /// 清空历史二次确认框可见（S4：点「清空历史」后弹确认，确认后才清）。
+    clear_history_confirm: bool,
     /// AI 配置表单（引导配置步骤与设置页共用）。
     form: AiConfigForm,
     /// 已保存 key 的脱敏状态（当前表单 provider）。
@@ -480,6 +483,7 @@ impl Controller {
                 settings_visible: false,
                 connection_test: ConnectionTest::Idle,
                 connection_seq: 0,
+                clear_history_confirm: false,
                 form,
                 key_status,
                 ai_fallback: false,
@@ -599,6 +603,7 @@ impl Controller {
             g.key_status = key_status;
             g.settings_feedback.clear();
             reset_connection_test(g);
+            g.clear_history_confirm = false;
         });
     }
 
@@ -606,6 +611,7 @@ impl Controller {
     pub fn close_settings(&self) {
         apply(&self.inner, |g| {
             g.settings_visible = false;
+            g.clear_history_confirm = false;
         });
     }
 
@@ -618,6 +624,7 @@ impl Controller {
             key_status: g.key_status,
             feedback: g.settings_feedback.clone(),
             connection: g.connection_test.clone(),
+            clear_confirm: g.clear_history_confirm,
         }
     }
 
@@ -759,6 +766,47 @@ impl Controller {
         let configured = self.gateway().is_configured();
         let fallback = self.inner.lock().expect("controller lock").ai_fallback;
         !configured || fallback
+    }
+
+    // ---------- 清空历史（ui-setup：S4） ----------
+
+    /// 设置页「清空历史」：不立即删除，先弹二次确认框（写明只清命令历史、
+    /// 不可恢复）。
+    pub fn request_clear_history(&self) {
+        apply(&self.inner, |g| {
+            g.clear_history_confirm = true;
+            g.settings_feedback.clear();
+        });
+    }
+
+    /// 清空历史二次确认（S4）：确认后在全部标签会话范围内清空命令历史并反馈；
+    /// 取消时不发生任何删除。
+    pub fn confirm_clear_history(&self, confirm: bool) {
+        let pending = {
+            let mut g = self.inner.lock().expect("controller lock");
+            std::mem::take(&mut g.clear_history_confirm)
+        };
+        if !pending {
+            return;
+        }
+        if !confirm {
+            apply(&self.inner, |g| {
+                g.settings_feedback = CLEAR_HISTORY_CANCELLED_FEEDBACK.into();
+            });
+            return;
+        }
+        match self.engine.clear_history() {
+            Ok(()) => apply(&self.inner, |g| {
+                g.settings_feedback = CLEAR_HISTORY_DONE_FEEDBACK.into();
+                // 历史库已全量清空：各标签历史侧栏同步清空（含非活动标签会话）
+                for tab in g.tabs.iter_mut() {
+                    tab.history.clear();
+                }
+            }),
+            Err(e) => apply(&self.inner, |g| {
+                g.settings_feedback = format!("清空失败：{e}");
+            }),
+        }
     }
 
     /// 表单 → 设置存储（非 key 设置）与 key 加密保存（S2）；`mark_onboarded`

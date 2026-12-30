@@ -204,6 +204,18 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
             controller.settings_test_connection();
         });
     }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_request_clear_history(move || {
+            controller.request_clear_history();
+        });
+    }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_confirm_clear_history(move |confirm| {
+            controller.confirm_clear_history(confirm);
+        });
+    }
 
     refresh(&app, &controller);
     Ok(app)
@@ -249,6 +261,10 @@ fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
     // 主界面本地模式标注与配置入口（S3）
     app.set_local_mode_visible(controller.local_mode());
     app.set_local_mode_hint(crate::setup::LOCAL_MODE_HINT.into());
+    // 清空历史二次确认框（S4）
+    app.set_clear_history_confirm_visible(view.clear_confirm);
+    app.set_clear_history_confirm_title(crate::setup::CLEAR_HISTORY_CONFIRM_TITLE.into());
+    app.set_clear_history_confirm_text(crate::setup::CLEAR_HISTORY_CONFIRM_TEXT.into());
 }
 
 /// 控制器状态 → 窗口属性（UI 线程）。

@@ -130,6 +130,8 @@ pub struct SettingsView {
     pub feedback: String,
     /// 连通测试结果（设置页与引导配置页「测试连接」，S2）。
     pub connection: ConnectionTest,
+    /// 清空历史二次确认框可见（S4）。
+    pub clear_confirm: bool,
 }
 
 /// 连通测试失败类别（design：失败时按错误类别映射指引：key 无效 / 网络不通 /

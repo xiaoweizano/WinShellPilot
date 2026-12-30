@@ -155,6 +155,8 @@ export component AppWindow inherits Window {
     callback close-settings();
     callback settings-save();
     callback settings-test-connection();
+    callback request-clear-history();
+    callback confirm-clear-history(bool);
 
     in property <string> generating-hint;
 
@@ -181,6 +183,10 @@ export component AppWindow inherits Window {
     in property <string> connection-summary;
     in property <string> connection-detail;
     in property <bool> connection-passed;
+    // 清空历史二次确认框（S4：写明只清命令历史、不可恢复）
+    in property <bool> clear-history-confirm-visible;
+    in property <string> clear-history-confirm-title;
+    in property <string> clear-history-confirm-text;
 
     VerticalLayout {
         // 标签栏（S6/S7：多标签会话；关闭执行中标签需确认）
@@ -860,6 +866,65 @@ export component AppWindow inherits Window {
                     text: root.settings-feedback;
                     font-size: 11px;
                     color: #166534;
+                }
+                // 数据：清空历史（S4，二次确认后执行并反馈）
+                Text {
+                    text: "数据";
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #374151;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    clear-history-button := Button {
+                        text: "清空历史";
+                        clicked => { root.request-clear-history(); }
+                    }
+                    Text {
+                        text: "清除全部标签会话的命令历史（需二次确认，不可恢复）。";
+                        font-size: 11px;
+                        color: #6b7280;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // 清空历史二次确认框（S4）：写明只清命令历史、不可恢复；确认后才清空
+    Rectangle {
+        visible: root.clear-history-confirm-visible;
+        background: #00000066;
+        clear-history-confirm-dialog := Rectangle {
+            width: 420px;
+            height: 170px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: root.clear-history-confirm-title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: root.clear-history-confirm-text;
+                    font-size: 12px;
+                    color: #333;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    clear-history-confirm-button := Button {
+                        text: "确认";
+                        clicked => { root.confirm-clear-history(true); }
+                    }
+                    clear-history-cancel-button := Button {
+                        text: "取消";
+                        clicked => { root.confirm-clear-history(false); }
+                    }
                 }
             }
         }
