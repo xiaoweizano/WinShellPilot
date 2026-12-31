@@ -1,0 +1,271 @@
+{
+  "reviewer": "adversarial-reviewer",
+  "role": "adversary",
+  "requested_model": "router/adversary",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "core-ai proposal：key 管理 Windows DPAPI 加密存储、明文不落盘；architecture.md：key 不进 UI 层内存；ui-setup design：key 全程不明文显示。攻击面：key 输入入口与「不进 UI 层内存」承诺字面冲突（A-2）；自填 base URL 可把 key 发往用户填写的任意地址且无警告（A-9）。"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "ui-setup proposal「连通测试、数据（清空历史）」为不可逆清空：材料未写确认步骤，tasks 2.4 无验证标注、settings-onboarding spec 无对应 requirement 与场景（A-1）。"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "core-ai proposal「OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT，另支持 Claude」依赖外部 provider API 契约；已配置但不可用（key 无效/欠费）的外部状态与本地速查库兜底的边界未定义（A-4）。"
+    }
+  ],
+  "findings": [
+    {
+      "id": "A-1",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "连通测试、数据（清空历史）",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "「测试连接」、清空历史按钮",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "2.4 清空历史数据入口",
+          "source": "openspec/changes/ui-setup/tasks.md"
+        }
+      ],
+      "plain_title": "清空历史无确认且无验收场景",
+      "scenario": "用户进入设置页，点到清空历史按钮",
+      "consequence": "历史一次全部删除且不可恢复，误点即丢全部记录，无任何确认拦截",
+      "recommendation": "不可逆清空在全部材料（proposal、design、spec、tasks）中均无确认步骤：给清空历史加二次确认，写明不可逆后果与清除范围（仅命令历史，不含设置与 key）；在 settings-onboarding spec 补对应 requirement 与验收场景（含确认交互、清空后历史侧栏状态），tasks 2.4 补验证标注（如【验证 S4】）。注意该按钮不受命令安全闸门保护，是产品自带危险操作，需按不可逆操作自行设防。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-2",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "AI key 用 DPAPI 加密存本地，不进 UI 层内存",
+          "source": "docs/knowledge/architecture.md"
+        },
+        {
+          "quote": "key 输入框、可选模型名与代理地址",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "key 全程不明文显示",
+          "source": "openspec/changes/ui-setup/design.md"
+        }
+      ],
+      "plain_title": "key 不进 UI 内存与 key 输入框矛盾",
+      "scenario": "用户在引导或设置页的 key 输入框填入 key 保存",
+      "consequence": "输入框必然短暂持有明文，K 的字面承诺无法满足，key 安全约束没有可执行口径",
+      "recommendation": "architecture.md 的「不进 UI 层内存」按字面与 ui-setup 的 key 输入框冲突（UI 是 key 的第一入口）。把该条改为可执行口径：key 不在 UI 层长期驻留或缓存、输入后即时交核心加密保存、UI 不保存副本；与 ui-setup design 已写的「key 全程不明文显示」对齐。否则实现者只能忽略该承诺或做出绕不开的设计。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-3",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "系统 SHALL 对每条待执行命令给出风险分级（安全、需确认、危险）",
+          "source": "openspec/changes/core-engine/specs/safety-gate/spec.md"
+        },
+        {
+          "quote": "风险分级规则（删除、系统设置、网络下载等类别）",
+          "source": "openspec/changes/core-engine/tasks.md"
+        },
+        {
+          "quote": "「需确认/危险」命令弹红色二次确认",
+          "source": "openspec/changes/ui-main/proposal.md"
+        }
+      ],
+      "plain_title": "未识别命令的默认分级未定义",
+      "scenario": "提交一条不在已列类别的破坏性命令，如远程下载后执行的组合命令",
+      "consequence": "分级规则未命中时默认值未定义，若实现取「安全」则无需确认直接执行，击穿高危必确认承诺",
+      "recommendation": "spec 只约束「删除文件/目录类、修改系统设置类不得低于需确认」，对无法识别的命令、复合命令（分号/管道串联）的分级方向均未定义。在 safety-gate spec 写明 fail-safe 默认：无规则命中的命令一律不低于「需确认」，复合命令按组成部分取最高风险；并补对应验收场景（未知危险命令默认进入待确认）。这是 AI 生成命令花样繁多场景下安全底线的关键缺口。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-4",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "AI 不可达或未配 key 时，中文需求自动回落本地速查库检索",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "连通测试失败：显示失败原因（key 无效/网络不通/代理不通）与对应指引，不阻塞保存",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "没有 AI（未配 key、断网）时产品仍可正常执行命令、用智能命令提示、搜本地速查库",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "key 无效仍在使用 AI 时：卡片区域给出「key 无效，去设置」的明确提示",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "key 无效时不回落本地速查库",
+      "scenario": "用户填错 key（测试失败也不阻塞保存），随后输入中文需求",
+      "consequence": "key 无效不属于「不可达或未配 key」，需求拿不到速查库兜底，离线底线对这类用户落空",
+      "recommendation": "回落触发条件只列了「AI 不可达或未配 key」，未覆盖「已配置但不可用」状态（key 无效、配额耗尽、账户欠费）。provider 返回 401 时网络是通的，按文档不触发速查库回落，用户只得到「key 无效，去设置」，而输入框里的中文需求本身没有任何兜底产出。把回落条件扩为「AI 不可用」（含已配置但认证失败/欠费），保留「去设置」提示；core-ai proposal/design 与 ui-setup 两处同步对齐。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-5",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "签名查询：会话内用 `Get-Command`/`Get-Help` 动态获取并缓存到 SQLite",
+          "source": "openspec/changes/core-ai/design.md"
+        },
+        {
+          "quote": "依赖 `core-engine` 的结构化执行结果（诊断的输入）与安全闸门",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "对 5.1 按控制台代码页检测做 GBK 解码兜底",
+          "source": "openspec/changes/core-engine/design.md"
+        },
+        {
+          "quote": "查询一个内置命令（如 Get-Process）的签名",
+          "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+        }
+      ],
+      "plain_title": "签名查询执行与编码归属未写明",
+      "scenario": "中文系统只有 5.1 时输入命令前缀，触发签名动态查询",
+      "consequence": "若 core-ai 自行 spawn 命令，绕过内核编码适配，GBK 输出未解码，提示候选中文乱码",
+      "recommendation": "「会话内用 Get-Command/Get-Help 动态获取」未写明经 core-engine 执行内核还是 core-ai 自行 spawn；core-ai proposal 的 Impact 只列「结构化执行结果」与「安全闸门」两项依赖，不含执行入口，且新增依赖清单（reqwest、windows crate）无进程执行能力。若实现者选择自行 spawn，5.1 GBK 环境下签名查询输出乱码，击穿「中文不乱码」承诺，并与内核形成两套编码补偿。在 core-ai design 写明签名查询复用 core-engine 执行内核（或自备同等编码适配），并在 proposal Impact 补列该项依赖。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-6",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "版本探测：在 PATH 中找 pwsh，找到则用 pwsh 7；否则回退 powershell（5.1）",
+          "source": "openspec/changes/core-engine/design.md"
+        },
+        {
+          "quote": "优先使用 pwsh 7，检测不到时回退 Windows PowerShell 5.1",
+          "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+        }
+      ],
+      "plain_title": "pwsh 探测到但启动失败无回退",
+      "scenario": "机器 PATH 中存在 pwsh 但进程损坏或无法启动，初始化会话",
+      "consequence": "按文档「检测不到才回退」，启动失败不在回退条件内，产品在 5.1 可用的机器上不可用",
+      "recommendation": "探测成功（PATH 中找到）与运行成功是两回事：pwsh 更新中断、被杀软隔离、损坏时探测仍命中，spawn 却失败，文档无此分支。版本策略补一条「探测到 pwsh 但启动失败时回退 5.1 并如实报告版本」；S3 场景可加「探测到但执行失败」分支验证。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-7",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "工作目录用进程 cwd 注入、环境变量显式注入",
+          "source": "openspec/changes/core-engine/design.md"
+        },
+        {
+          "quote": "系统 SHALL 在会话内保持工作目录与环境变量",
+          "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+        },
+        {
+          "quote": "会话内先切换到一个子目录，再执行显示当前位置的命令",
+          "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+        }
+      ],
+      "plain_title": "会话状态捕获机制未定义",
+      "scenario": "用户执行 cd $env:USERPROFILE 或粘贴一条含 cd 的复合命令",
+      "consequence": "每命令独立启动下 Rust 侧无从感知目录变化，下一条命令跑错位置，S2 承诺落空",
+      "recommendation": "C1 模型下子进程退出后其内部 cwd/env 变化即丢失，而 spec 同时承诺「保持工作目录与环境变量」；设计未写捕获机制（每命令后探测 cwd、env 差量？解析命令文本？），也未写无法覆盖的命令形式边界（别名 sl、Push-Location/Pop-Location、变量路径、复合命令）。design 写明捕获机制与边界；同时 Requirement 承诺了环境变量保持，S2 场景只验目录，补环境变量保持的验收场景。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-8",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "输入命令时弹出本地提示候选（命令名 + 中文一句话说明 + 参数提示，方向键可选）→ 按 Enter 或采纳候选",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "任何命令（AI 生成或用户输入）都不静默自动执行；高危命令必须二次确认",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "在命令卡片上点击「执行」",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        }
+      ],
+      "plain_title": "手输命令执行路径无验收场景",
+      "scenario": "用户在输入框直接输入命令后回车，不经过 AI",
+      "consequence": "回车后走卡片还是直接执行未定义，手输危险命令的确认交互无处着落，实现各自发挥",
+      "recommendation": "ui-main 旅程只写到「按 Enter 或采纳候选」，回车后的执行路径未写；main-window spec 的场景全部围绕 AI 卡片（S1-S5），没有「直接输入命令执行」的 requirement 与场景。核心层闸门虽覆盖手输（S8），但 UI 层交互缺失会让手输危险命令的确认呈现无从验证。main-window spec 补该 requirement 与场景（含手输危险命令的红色二次确认交互），旅程补回车直执行分支。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-9",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "risk",
+      "evidence": [
+        {
+          "quote": "OpenAI 兼容（自定义 base URL）",
+          "source": "openspec/changes/ui-setup/design.md"
+        },
+        {
+          "quote": "测试连接失败信息中带实际请求地址，便于自查",
+          "source": "openspec/changes/ui-setup/design.md"
+        }
+      ],
+      "plain_title": "自填 base URL 无 key 外发警告",
+      "scenario": "引导中选 OpenAI 兼容并填入被误导或填错的地址，点测试连接",
+      "consequence": "真实 key 随请求发给该地址，填错或被诱导即把凭据泄漏给第三方",
+      "recommendation": "自定义 base URL 意味着 key 会发给用户填写的任意地址；目标用户不懂 base URL 概念，「失败信息带地址」只在失败后才可见。在 base URL 输入处明示「保存后 key 将发送至该地址」，对非 https 地址给出提示；测试连接失败信息继续带实际请求地址。",
+      "verified": { "by": "none", "refs": [] }
+    },
+    {
+      "id": "A-10",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "「需确认/危险」命令弹红色二次确认（写明后果 + 「仍要执行/取消」）",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "风险标签最终以安全闸门分级为准，模型标签仅作展示参考",
+          "source": "openspec/changes/core-ai/design.md"
+        }
+      ],
+      "plain_title": "二次确认弹窗后果文案来源未定义",
+      "scenario": "AI 生成危险命令且解释淡化风险，用户点执行",
+      "consequence": "若弹窗后果文案取自模型解释，风险被淡化，确认弹窗失去保护意义",
+      "recommendation": "弹窗要求「写明后果」，但后果文案由谁生成未定义；design 已认定模型标签不可信（仅展示参考），若弹窗后果也取自模型解释，被操纵或偏差的模型内容会把危险命令的后果写成无害，二次确认形同虚设。写明弹窗后果文案由本地闸门按分级类别模板生成，不使用模型生成的解释；同时写明模型风险标签与闸门分级不一致时卡片展示哪个。",
+      "verified": { "by": "none", "refs": [] }
+    }
+  ]
+}

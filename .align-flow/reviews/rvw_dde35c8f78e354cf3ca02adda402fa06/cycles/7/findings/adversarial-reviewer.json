@@ -1,0 +1,28 @@
+{
+  "reviewer": "adversarial-reviewer",
+  "role": "adversary",
+  "requested_model": "router/adversary",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "docs/knowledge/architecture.md：「AI key 用 DPAPI 加密存本地；key 不在界面层长期驻留或缓存，输入后立即交核心加密保存，界面不保存副本」；openspec/changes/core-ai/design.md（本轮改动）：「key 存储：DPAPI 加密（当前用户作用域）后写用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），不写安装目录；读取时解密进内存，不写日志」。凭据面持续存在于用户数据目录；本轮改动只定落点，加密口径与卸载保留承诺（台账 T36 已采纳）一致，未引入新的暴露路径。"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "openspec/changes/ui-setup/proposal.md：「清空历史按钮（点击后弹确认框，写明只清命令历史、不可恢复，确认后才清空并反馈）」；core-engine spec S12「清空后全库不可查」与「执行中写入按清空后保留」口径一致。清空历史为不可逆操作，确认框与验收在本批 O 中已有对应条文；本轮 delta 仅把历史库文件落到用户数据目录，未改变清空语义。"
+    },
+    {
+      "key": "external_exposure",
+      "evidence": "openspec/changes/ui-setup/design.md：「provider 预设列表：DeepSeek、OpenAI 兼容（自定义 base URL）、Claude」——使用 AI 时明文 key 会发送到用户自配的服务地址；base URL 处的 key 外发提示已按台账 T16（A-9）记为范围外另开新意图，本轮改动未触碰该前提。"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "openspec/changes/core-ai/design.md：「provider trait：chat_stream(messages, options)；OpenAI 兼容格式一个实现覆盖多家，Claude 单独实现」——AI 调用依赖 OpenAI 兼容接口与 Claude 外部契约；降级触发、断流保留重试与「未收到任何增量即断开」的边界归属已在 cycle 3-5 裁决或另开新意图（台账 T26/T28/T34），本轮 delta 只改存储落点，未触及外部契约条文。"
+    }
+  ],
+  "findings": []
+}

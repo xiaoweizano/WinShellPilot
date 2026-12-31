@@ -1,0 +1,101 @@
+{
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 7,
+  "bundle_manifest_sha256": "2f9385160b13c9331b3a6e71ada8e256bf37ad80a2c9b1ed3b1e14d3d72ac9c9",
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "2d992e9840d15f8a094bd0ae82d77e761406aae50a8cd68ed35f4c63815ea75a",
+    "tasks_sha256": "c5cd72bfdf1270134ab97defa9a5389249c80267131d83972abc75ec703f3a9b",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "d5811e42ddf0feb48836265f27337984515183a45a5d01d9e6c546067e0eed18"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "12b697cf8ed5e0ac302e9d891230d8c624d743cdd81302f85709438f9eb2af21"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "6c9ef26adedd09357c8cf14dbc738b49d753eaed680f830fc77683b6555466f8"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "d4120b1ace85d53f95b52ff4e8360af60426d0087f383981b3b6011656ff9549"
+        }
+      ]
+    }
+  },
+  "adversarial": {
+    "mode": "auto",
+    "dispatched": true,
+    "reason": "意图评审员报出高风险信号：auth, cross_system_contract, external_exposure, irreversible_data"
+  },
+  "expected_reviewers": [
+    "intent-reviewer",
+    "solution-reviewer",
+    "adversarial-reviewer"
+  ],
+  "absent_reviewers": [],
+  "optional_reviewers": [],
+  "status": "feedback",
+  "structure_review": {
+    "level": "none",
+    "reason": "唯一带发现的信号（用户数据目录清单漏列签名缓存库）出自单点清单的一次性漏列，补一行条文即消除，把清单改回各成员自定义只会把存储落点重新打散成多处同步，属沿用；AI 降级触发清单多处复述的提醒此前评审已给，这次评审没有发现由它引出、清单条文也无改动，不再重复。",
+    "finding_ids": [],
+    "problems": []
+  },
+  "question_index": [],
+  "recommended_items": [
+    {
+      "id": "R1",
+      "finding_id": "S-18",
+      "merged_from": [],
+      "title": "签名缓存库位置未定",
+      "members": [
+        "core-ai",
+        "ui-setup"
+      ],
+      "topic_id": "new",
+      "priority": "P2",
+      "path_label": "主线",
+      "impact": "缓存库位置各自理解，可能写进安装目录，违反「与安装目录分离」决定并留下卸载残留。",
+      "basis": {
+        "source": "openspec/changes/ui-setup/design.md",
+        "quote": "用户数据目录：命令历史库、设置文件与加密后的 key 文件统一放用户数据目录（Windows 当前用户应用数据目录下应用专属文件夹），与安装目录分离"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-ai/tasks.md",
+          "openspec/changes/ui-setup/tasks.md"
+        ],
+        "change": "ui-setup design 用户数据目录决定的清单补列签名缓存库（可重建的缓存文件）；core-ai design 签名查询决定补一句缓存库文件同放用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），写法与 key 存储、历史库两条决定相同；ui-setup tasks 3.2 卸载保留清单同步补列该缓存库或注明缓存可重建；core-ai tasks 3.3 的 SQLite 缓存同步标注（存用户数据目录），与 1.3/1.5 的标注方式一致。"
+      }
+    }
+  ],
+  "out_of_scope_items": [],
+  "resolved_items": [],
+  "detail_items": [],
+  "marginal": {
+    "verdict": "已到边际效应",
+    "basis": "没有由上次修改引出的新主线问题",
+    "advice": "按本次结论批准，不必再评"
+  },
+  "report_markdown": "# 可以批准，带 1 项遗留\n\nP0 × 0，P1 × 0（主线 0 / 异常路径 0），推荐采纳 × 1（P0 0 / P1 0 / P2 1）。对抗评审：意图评审员报出高风险信号：auth, cross_system_contract, external_exposure, irreversible_data。实际模型未溯源。结构判断：沿用现有结构，唯一带发现的信号（用户数据目录清单漏列签名缓存库）出自单点清单的一次性漏列，补一行条文即消除，把清单改回各成员自定义只会把存储落点重新打散成多处同步，属沿用；AI 降级触发清单多处复述的提醒此前评审已给，这次评审没有发现由它引出、清单条文也无改动，不再重复。\n\n## 逐轮趋势\n\n| 评审次序 | 待决问题 | 主线问题 | 推荐采纳 | 新话题 |\n|---|---|---|---|---|\n| 1 | 4 | 4 | 11 | 17 |\n| 2 | 1 | 1 | 9 | 10 |\n| 3 | 3 | 2 | 1 | 4 |\n| 4 | 0 | 0 | 3 | 2 |\n| 5 | 1 | 0 | 2 | 4 |\n| 6 | 0 | 0 | 1 | 1 |\n| 7 | 0 | 0 | 1 | 1 |\n\n边际效应判断：已到边际效应。依据：没有由上次修改引出的新主线问题。建议：按本次结论批准，不必再评。\n\n## 推荐采纳\n\n委托修订时，未点名的项按推荐修改。不同意某项时可回复「R<n> 不采纳」。没有待决问题时可以带意见批准，尚未处理的项作为遗留记录，点名不采纳的另记；标「需复评」的除外，改完要再评一次。\n\n- R1 P2｜所属：core-ai、ui-setup｜签名缓存库位置未定（补写）：openspec/changes/ui-setup/design.md、openspec/changes/core-ai/design.md、openspec/changes/core-ai/tasks.md、openspec/changes/ui-setup/tasks.md ui-setup design 用户数据目录决定的清单补列签名缓存库（可重建的缓存文件）；core-ai design 签名查询决定补一句缓存库文件同放用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），写法与 key 存储、历史库两条决定相同；ui-setup tasks 3.2 卸载保留清单同步补列该缓存库或注明缓存可重建；core-ai tasks 3.3 的 SQLite 缓存同步标注（存用户数据目录），与 1.3/1.5 的标注方式一致。\n\n## 编号回复\n\n/align-with-me 采纳推荐项 [R<n> 不采纳]\n"
+}

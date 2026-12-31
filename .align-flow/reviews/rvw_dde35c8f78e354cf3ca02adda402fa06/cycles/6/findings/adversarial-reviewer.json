@@ -1,0 +1,61 @@
+{
+  "reviewer": "adversarial-reviewer",
+  "role": "adversary",
+  "requested_model": "router/adversary",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "key 凭据加密存储与使用贯穿本批：core-ai ai-gateway S1 规定 DPAPI 加密、明文不落盘；本轮 ui-setup/design.md 新增决定把加密后的 key 文件放用户数据目录（User Story 9、architecture.md key 条款）"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "ui-setup 设置页「清空历史」是不可恢复的全量命令历史删除，仅靠二次确认框防护（proposal 用户旅程、settings-onboarding S4、core-engine S12）"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "core-ai provider 抽象按 OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT 并另支持 Claude，流式调用依赖外部 AI 服务的接口契约"
+    }
+  ],
+  "findings": [
+    {
+      "id": "A-22",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "用户数据目录：命令历史库、设置文件与加密后的 key 文件统一放用户数据目录（Windows 当前用户应用数据目录下应用专属文件夹），与安装目录分离",
+          "source": "openspec/changes/ui-setup/design.md"
+        },
+        {
+          "quote": "key 存储：DPAPI 加密（当前用户作用域）后写本地文件；读取时解密进内存，不写日志。",
+          "source": "openspec/changes/core-ai/design.md"
+        },
+        {
+          "quote": "历史用 SQLite（rusqlite），按标签页会话组织。",
+          "source": "openspec/changes/core-engine/design.md"
+        },
+        {
+          "quote": "卸载后安装文件被移除，且历史、设置与加密 key 保留",
+          "source": "docs/qa/mvp-shell.md"
+        }
+      ],
+      "plain_title": "数据目录落点只写在验收方文档",
+      "scenario": "core-ai 与 core-engine 按各自 design 实现存储时，历史库与 key 文件的落点没有条文约束",
+      "consequence": "实现者可能把存储写进安装目录，卸载移除安装文件时一并删除，Q5 卸载走查才发现而返工",
+      "recommendation": "本轮改动（ui-setup/design.md 新增「用户数据目录」决定）暴露了实现方文档未定落点的旧状态：卸载保留承诺落在 ui-setup 一侧，而 core-ai 与 core-engine 的 design 和 tasks 都未写存储位置。建议把「历史库、设置与加密 key 文件存放于用户数据目录」一句写回 core-ai/design.md 与 core-engine/design.md（或在 ai-gateway S10 与命令历史 requirement 的验收里加位置断言），让实现方与卸载走查引用同一落点。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-engine/design.md",
+          "docs/qa/mvp-shell.md"
+        ]
+      }
+    }
+  ]
+}

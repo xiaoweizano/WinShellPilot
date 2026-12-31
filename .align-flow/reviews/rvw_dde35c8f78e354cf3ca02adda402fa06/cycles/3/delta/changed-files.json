@@ -1,0 +1,40 @@
+{
+  "baseline_cycle": 2,
+  "added": [],
+  "deleted": [],
+  "modified": [
+    "docs/knowledge/product.md",
+    "openspec/changes/core-ai/design.md",
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+    "openspec/changes/core-engine/design.md",
+    "openspec/changes/core-engine/specs/command-execution/spec.md",
+    "openspec/changes/core-engine/specs/safety-gate/spec.md",
+    "openspec/changes/core-engine/tasks.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-main/specs/main-window/spec.md",
+    "openspec/changes/ui-main/tasks.md",
+    "openspec/changes/ui-setup/design.md",
+    "openspec/changes/ui-setup/proposal.md",
+    "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+  ],
+  "changed": [
+    "docs/knowledge/product.md",
+    "openspec/changes/core-ai/design.md",
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+    "openspec/changes/core-engine/design.md",
+    "openspec/changes/core-engine/specs/command-execution/spec.md",
+    "openspec/changes/core-engine/specs/safety-gate/spec.md",
+    "openspec/changes/core-engine/tasks.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-main/specs/main-window/spec.md",
+    "openspec/changes/ui-main/tasks.md",
+    "openspec/changes/ui-setup/design.md",
+    "openspec/changes/ui-setup/proposal.md",
+    "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+  ],
+  "knowledge_changed": [
+    "docs/knowledge/product.md"
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "status": "approved",
+  "scope": "full",
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 4,
+  "bundle_manifest_sha256": "2d8813fbf12b8f757e0c87ea4139c61c4136553e3f9ce0cd6eb82a5ad5ba8a0c",
+  "behavior_sha256": "efdb991de57f255269f98cce5d0587d5636b7e7be231e9b6ef725ee813f7cea8",
+  "tasks_sha256": "4445fa59d281d930400f4c9c73fec00bb5346dbb9b00c6d421f4979203e0532a",
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "efdb991de57f255269f98cce5d0587d5636b7e7be231e9b6ef725ee813f7cea8",
+    "tasks_sha256": "4445fa59d281d930400f4c9c73fec00bb5346dbb9b00c6d421f4979203e0532a",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "a56e3b0fa4ad4f8eda8604f9697d152f02aa7ba0c258163b4d95ef621bfaf60c"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "dd34284b3cd776b19fa9b9cc5cd08fd7c23978794bcc3a6477c03de1d4fe9bf2"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "e278a152bda072c91c9ee7b578fdf8e51db81386ea55f4f1ade0fcebc5af2d8a"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "0f0aaaa41de1049532e81e5449d56af17c88d923e453a328c72790594ce06e97"
+        }
+      ]
+    }
+  },
+  "source_manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\source-manifest.json",
+  "adopted": [],
+  "revisions_applied": [
+    {
+      "path": "openspec/changes/ui-main/proposal.md",
+      "reviewed_sha256": "a7f12befcd930e97bfcf2f7588d3adcb2a5058d9ebe87a158bb71a02784ed210",
+      "current_sha256": "cc8be550c1301bce7faf4357a8409ed918b3f1cc4ac7c8ba8dc179bdf498a254",
+      "items": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "path": "openspec/changes/ui-setup/proposal.md",
+      "reviewed_sha256": "0588cf8cc7f52d56342b50074b4f06fadd6b4a956f10c848e2ec15d6f0de1c45",
+      "current_sha256": "ca7d8010b029e798c00bde5408fee95860beac06c3b4ae4f58585df3258d52eb",
+      "items": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "path": "docs/qa/mvp-shell.md",
+      "reviewed_sha256": "c40607529edbc7c7fa6a5f5e16fd748b8afc9e4e9ce79c8f06feda60c078a475",
+      "current_sha256": "b1625b8bff451fb36ce6b99c1ac0ba59cf8f75108fc5a6b0533b87bbd4a14587",
+      "items": [
+        "R2"
+      ]
+    },
+    {
+      "path": "openspec/changes/core-ai/proposal.md",
+      "reviewed_sha256": "081698fa515495eb7352a79815e9dc55fe96579be3f94b2ca4a0b5e997d1435d",
+      "current_sha256": "72d45c7210e1d07e367b44ed6f58f5744f915398c192ee6efdc5115d1912ecf9",
+      "items": [
+        "R3"
+      ]
+    }
+  ],
+  "declined": [],
+  "followups": [],
+  "open_edge_items": [],
+  "accepted_by_user": false,
+  "evidence": {
+    "final_result_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\final\\final-result.json",
+    "report_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\final\\report.md",
+    "final_result_sha256": "02422a5c6fe1743d64362eac68ef62f6cb3ba363dc178f484cc6adece4451ae9",
+    "report_sha256": "01fedf74b1db11dfe99c1b3c2d790832b4107a0cd2ec33288f8a9aca82724913"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "reviewer": "intent-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [],
+  "findings": [
+    {
+      "id": "I-7",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "诊断兜底失败：AI 诊断兜底失败（同降级触发场景）且本地规则库未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片。",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "流式中断不回落，保留已收到的内容并走重试入口",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "AI 中途断流：卡片保留已收到的部分，展示「重试」按钮",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "作为用户，我想 AI 中断时保留已收内容并可重试，以便不用从头重来",
+          "source": ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-1.md"
+        },
+        {
+          "quote": "所有 AI 调用经核心的 provider trait，流式结果以事件推给 UI",
+          "source": "docs/knowledge/architecture.md"
+        }
+      ],
+      "plain_title": "诊断流式中断后行为无条文",
+      "scenario": "AI 诊断兜底的流式回复中途断开，用户停在诊断区。",
+      "consequence": "诊断区无不可用提示也无重试入口，已收内容悬挂，断流恢复在诊断场景落空。",
+      "recommendation": "本批在 core-ai proposal 新增诊断兜底条文，只对齐了请求阶段失败场景（同降级触发清单）。这暴露出既有断流条文的旧边界：『流式中断不回落、保留已收内容走重试』写在中文需求条文下，ui-main 断流分支的『卡片』处于旅程 2 命令卡片语境，两者都未覆盖诊断卡片。建议在 core-ai 与 ui-main 补诊断流式中断的归属：可保留已收诊断内容并提供重试，或明确诊断断流视同兜底失败展示不可用提示。二选一需用户定。"
+    },
+    {
+      "id": "I-8",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "scope_suggestion": "out",
+      "destination": "转给 core-engine 与 ui-main：补『需确认及以上分级命令二次确认』的自动化场景",
+      "evidence": [
+        {
+          "quote": "需确认及以上分级命令必须二次确认才执行",
+          "source": ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-1.md"
+        },
+        {
+          "quote": "需确认及以上分级命令弹红色二次确认",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "#### Scenario: [S6] 危险命令未经确认不执行、确认后执行（验证：基础回归）",
+          "source": "openspec/changes/core-engine/specs/safety-gate/spec.md"
+        },
+        {
+          "quote": "4 个 change 共 41 个自动化场景",
+          "source": ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-1.md"
+        }
+      ],
+      "plain_title": "需确认级二次确认无自动化场景",
+      "scenario": "按 41 个自动化场景实施与验收时，需确认级命令的二次确认不在任何场景内。",
+      "consequence": "需确认级命令不做二次确认也能验收全绿，误操作保护无回归。",
+      "recommendation": "safety-gate S6 只保护危险级，main-window 十个场景也无确认场景；裁决统一后的核心安全行为没有回归保护。建议补一条需确认及以上分级命令二次确认的场景，归属 core-engine 或 ui-main 均可。本条为偶然发现的范围外问题，不阻塞本批批准。"
+    }
+  ]
+}

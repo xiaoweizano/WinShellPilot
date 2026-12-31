@@ -1,0 +1,688 @@
+{
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 3,
+  "adversarial_mode": "auto",
+  "expected_reviewers": [
+    "intent-reviewer",
+    "solution-reviewer",
+    "adversarial-reviewer"
+  ],
+  "absent_reviewers": [],
+  "absence_reasons": {},
+  "optional_reviewers": [],
+  "unexpected_adversarial_artifact": false,
+  "intent_reviewer_skipped": false,
+  "risk_signals": [
+    {
+      "reviewer": "intent-reviewer",
+      "key": "irreversible_data",
+      "evidence": "设置页清空历史弹确认写明「只清命令历史、不可恢复」，本批新增验收「[S12] 清空后全库不可查」——涉及用户命令历史的不可逆批量删除"
+    },
+    {
+      "reviewer": "intent-reviewer",
+      "key": "auth",
+      "evidence": "降级触发清单把「认证失败」列为回落条件，设置页对 key 无效给「key 无效，去设置」指引——用户 key 凭据的状态与失败处理在本批材料内"
+    },
+    {
+      "reviewer": "solution-reviewer",
+      "key": "auth",
+      "evidence": "AI key 是用户凭据：DPAPI 加密存储（core-ai S1 基础回归）与 key 无效处理是本批安全不变量的载体；key 无效时回落本地速查库（local-knowledge S7）。"
+    },
+    {
+      "reviewer": "solution-reviewer",
+      "key": "irreversible_data",
+      "evidence": "清空命令历史不可恢复且范围是全部标签会话（core-engine S12、ui-setup S4）；危险命令（删除目录树）经二次确认后才执行（safety-gate S6）。"
+    },
+    {
+      "reviewer": "solution-reviewer",
+      "key": "external_exposure",
+      "evidence": "BYOK 下用户 key 会随 AI 请求发送到用户自配的 provider 地址（含自定义 base URL），代理与连通测试均涉及该外发路径（ui-setup design、core-ai S3）。"
+    },
+    {
+      "reviewer": "solution-reviewer",
+      "key": "cross_system_contract",
+      "evidence": "「凡 AI 调用失败均回落」依赖网关对 OpenAI 兼容与 Claude 两类外部服务错误（超时、5xx、认证失败、配额不足）的统一识别与分类（core-ai proposal、local-knowledge S7）。"
+    }
+  ],
+  "review_mode": "delta",
+  "baseline_cycle": 2,
+  "changed_files": [
+    "docs/knowledge/product.md",
+    "openspec/changes/core-ai/design.md",
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+    "openspec/changes/core-engine/design.md",
+    "openspec/changes/core-engine/specs/command-execution/spec.md",
+    "openspec/changes/core-engine/specs/safety-gate/spec.md",
+    "openspec/changes/core-engine/tasks.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-main/specs/main-window/spec.md",
+    "openspec/changes/ui-main/tasks.md",
+    "openspec/changes/ui-setup/design.md",
+    "openspec/changes/ui-setup/proposal.md",
+    "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+  ],
+  "ledger": [
+    {
+      "topic_id": "T1",
+      "title": "清空历史：无确认、无验收、依赖未声明",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T2",
+      "title": "key 不进 UI 内存与 key 输入框矛盾",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-2"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T3",
+      "title": "安装与分发形式没有着落",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T4",
+      "title": "智能提示数据源只落了签名库",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T5",
+      "title": "设置数据存储无归属",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T6",
+      "title": "未识别命令的默认分级未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T7",
+      "title": "key 无效时不回落本地速查库",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-4"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T8",
+      "title": "分层诊断路由无条文与任务",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T9",
+      "title": "中止执行无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T10",
+      "title": "签名查询执行与编码归属未写明",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-5"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T11",
+      "title": "pwsh 探测到但启动失败无回退",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T12",
+      "title": "会话状态捕获机制未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T13",
+      "title": "手输命令执行路径无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T14",
+      "title": "二次确认弹窗后果文案来源未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-10"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T15",
+      "title": "「默认接入」与 BYOK 自配 key 的说法冲突",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T16",
+      "title": "自填 base URL 无 key 外发警告",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-9"
+      ],
+      "note": "另开新意图：base URL 输入处明示「保存后 key 将发送至该地址」，并对非 https 地址给出提示"
+    },
+    {
+      "topic_id": "T17",
+      "title": "「已中止」未说明可能已部分执行",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-4"
+      ],
+      "note": "另开新意图：「已中止」标注补充「命令可能已部分执行」的提示与结果检查引导"
+    },
+    {
+      "topic_id": "T18",
+      "title": "Enter 交给 AI 还是执行无判别规则",
+      "disposition": "ruled",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "note": "B"
+    },
+    {
+      "topic_id": "T19",
+      "title": "手输需确认命令缺确认衔接",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-11"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T20",
+      "title": "清空历史的上游契约未定义",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-13",
+        "S-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T21",
+      "title": "签名查询内部执行污染用户历史",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-14"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T22",
+      "title": "ui-setup 依赖行漏了 ui-main",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T23",
+      "title": "确认弹窗后果文案闸门无条文",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T24",
+      "title": "安装程序打包缺 design 决定",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-9"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T25",
+      "title": "中止命令致会话状态变化丢失",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-15"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T26",
+      "title": "AI 降级触发清单漏超时等服务端失败",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-16"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T27",
+      "title": "第一版范围枚举漏安装程序打包",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "I-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    }
+  ],
+  "trend": [
+    {
+      "cycle": 1,
+      "blocking_questions": 4,
+      "mainline_questions": 4,
+      "recommended": 11,
+      "new_topics": 17
+    },
+    {
+      "cycle": 2,
+      "blocking_questions": 1,
+      "mainline_questions": 1,
+      "recommended": 9,
+      "new_topics": 10
+    }
+  ],
+  "k_focus_mode": "diff",
+  "structure_clues": {
+    "states": [
+      {
+        "name": "会话状态（工作目录、环境变量）",
+        "owners": [
+          "docs/knowledge/architecture.md",
+          "openspec/changes/core-engine/design.md"
+        ]
+      },
+      {
+        "name": "命令历史（写入、查询、清空、内部调用旁路）",
+        "owners": [
+          "openspec/changes/core-engine/specs/command-execution/spec.md",
+          "openspec/changes/core-engine/tasks.md"
+        ]
+      },
+      {
+        "name": "AI key 加密存储",
+        "owners": [
+          "openspec/changes/core-ai/specs/ai-gateway/spec.md",
+          "openspec/changes/core-ai/design.md"
+        ]
+      },
+      {
+        "name": "非 key 设置与「已完成引导」标记存储",
+        "owners": [
+          "openspec/changes/core-ai/specs/ai-gateway/spec.md",
+          "openspec/changes/ui-setup/design.md"
+        ]
+      },
+      {
+        "name": "输入区 Enter 模式状态（AI 需求/命令）",
+        "owners": [
+          "openspec/changes/ui-main/specs/main-window/spec.md",
+          "openspec/changes/ui-main/proposal.md"
+        ]
+      },
+      {
+        "name": "风险分级后果文案模板",
+        "owners": [
+          "openspec/changes/core-engine/specs/safety-gate/spec.md",
+          "openspec/changes/ui-main/tasks.md"
+        ]
+      }
+    ],
+    "signals": []
+  },
+  "findings": [
+    {
+      "id": "I-1",
+      "reviewer": "intent-reviewer",
+      "kind": "contradiction",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "plain_title": "凡失败均回落与断流重试冲突",
+      "has_fix": false,
+      "verified_by": "none",
+      "members": [
+        "core-ai",
+        "ui-main"
+      ],
+      "sources": [
+        "openspec/changes/core-ai/proposal.md",
+        "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+        "openspec/changes/ui-main/proposal.md",
+        "openspec/changes/ui-main/specs/main-window/spec.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/core-ai/proposal.md",
+          "quote": "请求超时、服务端错误——凡 AI 调用失败均回落）时，中文需求自动回落本地速查库检索",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/proposal.md",
+          "quote": "AI 中途断流：卡片保留已收到的部分，展示「重试」按钮。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md",
+          "quote": "#### Scenario: [S5] 断流后可重试（验证：专项回归；触发：AI 交互流程变更）",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+          "quote": "#### Scenario: [S7] AI 不可用时中文需求返回速查库结果（验证：基础回归）",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "用户在 AI 需求模式发送中文需求；AI 流式返回中途连接中断",
+      "consequence": "同一断流按新规则应自动回落速查库；ui-main 却要求保留部分卡片等待重试；S5 与回落规则必有一方验收失败",
+      "recommendation": "本批 core-ai 降级路径新增「凡 AI 调用失败均回落」，把已有专门分支的断流也卷入回落。建议把该句限定为未返回内容的调用失败，断流保留部分卡片走重试；或改为断流也回落并删 ui-main 重试分支，二选一并同步 S5 与 S7"
+    },
+    {
+      "id": "I-2",
+      "reviewer": "intent-reviewer",
+      "kind": "gap",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "plain_title": "本地模式标注未覆盖全部回落场景",
+      "has_fix": false,
+      "verified_by": "none",
+      "members": [
+        "core-ai",
+        "ui-main",
+        "ui-setup"
+      ],
+      "sources": [
+        "openspec/changes/core-ai/proposal.md",
+        "openspec/changes/ui-main/proposal.md",
+        "openspec/changes/ui-setup/proposal.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/core-ai/proposal.md",
+          "quote": "凡 AI 调用失败均回落）时，中文需求自动回落本地速查库检索",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-setup/proposal.md",
+          "quote": "降级状态提示：未配 key 或断网时主界面明确标注本地模式与配置入口",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/proposal.md",
+          "quote": "未配 AI 或断网：输入中文需求 → 直接返回本地速查库结果并标注「本地模式」，附设置入口提示",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "用户 key 有效但请求超时或服务端出错；中文需求自动回落速查库",
+      "consequence": "标注条文只列未配与断网；超时等回落无标注与设置入口，用户不知当前处于何种模式",
+      "recommendation": "随「凡 AI 调用失败均回落」把本地模式标注与设置入口的条件同步为任意回落场景；S3 场景按扩大后的条件验证"
+    },
+    {
+      "id": "S-11",
+      "reviewer": "solution-reviewer",
+      "kind": "contradiction",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "plain_title": "卡片执行确认分级口径三处不一致",
+      "has_fix": false,
+      "verified_by": "none",
+      "members": [
+        "ui-main"
+      ],
+      "sources": [
+        "openspec/changes/ui-main/proposal.md",
+        "openspec/changes/ui-main/specs/main-window/spec.md",
+        "openspec/changes/ui-main/tasks.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md",
+          "quote": "界面 SHALL 仅在用户点击执行（含危险命令二次确认）后运行命令，并在输出区流式展示结果。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/tasks.md",
+          "quote": "- [ ] 2.2 执行确认（含需确认及以上分级命令二次确认弹窗、后果文案按闸门分级模板）与输出区流式渲染、表格化、停止入口【验证 S2、S8】",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/proposal.md",
+          "quote": "3. 确认执行：点「执行」；「需确认/危险」命令弹红色二次确认（写明后果 + 「仍要执行/取消」，后果文案按本地安全闸门分级模板生成，不用模型文案）。",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "AI 生成一条需确认级命令，用户在命令卡片上点「执行」。",
+      "consequence": "按 tasks 与旅程应弹二次确认，按 spec 条文点击即执行，实施与验收 S2 口径冲突。",
+      "recommendation": "本轮改动暴露：cycle 3 把 tasks 2.2 由「危险命令二次确认弹窗」改为「需确认及以上分级命令二次确认弹窗」并同步改写 S9，使未同步修改的「确认执行与输出」条文（括注只写危险命令二次确认）成为少数口径；proposal 旅程 3「需确认/危险」弹窗是旧文中的多数口径。统一为「需确认及以上弹二次确认」：把 spec 该 Requirement 括注改为「（需确认及以上分级命令二次确认）」，S2 的 WHEN 补充分级前提避免歧义；若维持 spec 现口径（卡片点击执行即视为已确认、仅危险命令再弹窗），则需回退 tasks 2.2 与旅程 3 措辞。两方向均自洽，属产品取舍（安全提示强度 vs 操作步骤），交用户裁决。"
+    },
+    {
+      "id": "S-12",
+      "reviewer": "solution-reviewer",
+      "kind": "contradiction",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "plain_title": "采纳候选后是否立即执行两处矛盾",
+      "has_fix": false,
+      "verified_by": "none",
+      "members": [
+        "ui-main"
+      ],
+      "sources": [
+        "openspec/changes/ui-main/proposal.md",
+        "openspec/changes/ui-main/specs/main-window/spec.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/ui-main/proposal.md",
+          "quote": "按 Enter 或采纳候选即直接执行（同走安全闸门，需确认及以上分级命令二次确认）",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md",
+          "quote": "- **THEN** 弹出含匹配命令与中文说明的候选列表，选择后补全到输入框",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "在「命令」模式输入命令前缀，候选弹出后选中一条候选。",
+      "consequence": "proposal 写采纳即直接执行，S3 写补全到输入框，行为相反且无法同时验收。",
+      "recommendation": "本轮改动暴露：旅程 1 重写时新增「即直接执行」措辞，与未同步修改的 S3「选择后补全到输入框」冲突；且 S3 的 WHEN 未限定模式，本轮引入「AI 需求/命令」模式概念后触发条件不清（proposal 说候选在「命令」模式弹出）。建议统一为两段式（采纳候选=补全到输入框，Enter 才执行，防误选导致意外执行）：修改旅程 1 为「按 Enter 执行（采纳候选先补全到输入框）」，并在 S3 的 WHEN 补「在『命令』模式下」。若产品意图是一段式（方向键选中后按 Enter 即执行），则需改写 S3 并在候选交互上说明防误触手段。"
+    },
+    {
+      "id": "A-17",
+      "reviewer": "adversarial-reviewer",
+      "kind": "contradiction",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "plain_title": "断流恢复与凡失败均回落相矛盾",
+      "has_fix": false,
+      "verified_by": "code",
+      "members": [
+        "core-ai",
+        "ui-main"
+      ],
+      "sources": [
+        "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+        "openspec/changes/ui-main/proposal.md",
+        "openspec/changes/ui-main/specs/main-window/spec.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+          "quote": "系统 SHALL 在 AI 不可用（未配置 key、断网、认证失败、配额不足、请求超时、服务端错误，凡 AI 调用失败）时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md",
+          "quote": "界面 SHALL 在 AI 流式生成中断时保留已收到的内容并提供重试入口。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-main/proposal.md",
+          "quote": "AI 中途断流：卡片保留已收到的部分，展示「重试」按钮。",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "用户在「AI 需求」模式提交中文需求，生成中途连接断开。",
+      "consequence": "同一触发事件两条验收互斥：按 S7 应回落速查库，按 ui-main S5 应回落速查库则部分内容与重试入口消失，S5 验收过不了；按 S5 保留重试则未回落，S7 验收过不了。",
+      "recommendation": "本次改动 core-ai S7 新增「凡 AI 调用失败均回落」（解决 A-16 时扩大触发），与未改动的 ui-main S5 断流恢复冲突。建议把回落触发限定为未产生增量内容前的调用失败；流式中断走断流恢复，保留已收内容与重试，不回落速查库。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+          "openspec/changes/ui-main/specs/main-window/spec.md",
+          "openspec/changes/ui-main/proposal.md"
+        ]
+      }
+    },
+    {
+      "id": "A-18",
+      "reviewer": "adversarial-reviewer",
+      "kind": "gap",
+      "severity_suggestion": "P3",
+      "path_label": "异常路径",
+      "plain_title": "卸载承诺没有任务与验收",
+      "has_fix": false,
+      "verified_by": "code",
+      "members": [
+        "ui-setup"
+      ],
+      "sources": [
+        "openspec/changes/ui-setup/design.md",
+        "openspec/changes/ui-setup/tasks.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/ui-setup/design.md",
+          "quote": "卸载经系统控制面板移除全部安装文件（用户数据保留），与 proposal 打包条目、tasks 3.1 与 [S5] 安装验收对齐。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/ui-setup/tasks.md",
+          "quote": "- [ ] 3.1 Windows 安装程序打包（向导安装 + 桌面快捷方式）【验证 S5】",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "用户安装后从控制面板卸载，再重装想找回历史。",
+      "consequence": "本次新增 design 决定承诺卸载保留用户数据，但 tasks 与 [S5] 都只覆盖安装，卸载行为无人验证，实现违背承诺也发现不了。",
+      "recommendation": "本次改动 ui-setup design 新增卸载承诺。建议在 tasks 3.1 补卸载行为与验证，写明保留范围（历史、设置、加密 key）；或在 design 删除卸载承诺。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/ui-setup/tasks.md",
+          "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+        ]
+      }
+    }
+  ]
+}

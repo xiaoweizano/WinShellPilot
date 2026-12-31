@@ -1,0 +1,399 @@
+diff --align-flow a/docs/knowledge/architecture.md b/docs/knowledge/architecture.md
+--- a/docs/knowledge/architecture.md
++++ b/docs/knowledge/architecture.md
+@@ -4,7 +4,7 @@
+ 
+ - 全栈 Rust，单一桌面应用进程；核心逻辑独立 crate（`win-ps-core`），UI 为独立 crate，二者同进程。
+ - 五个组件各只有一个维护者：桌面 UI（Slint）、命令引擎（PowerShell 调用、会话状态、编码、历史、安全闸门）、AI 网关（provider 抽象、流式、prompt）、本地知识层（速查库、诊断规则库、命令签名查询）、持久化（SQLite：历史、缓存；key 用 Windows DPAPI 加密）。
+-- AI key 用 DPAPI 加密存本地，不进 UI 层内存；所有 AI 调用经核心的 provider trait，流式结果以事件推给 UI。
++- AI key 用 DPAPI 加密存本地；key 不在界面层长期驻留或缓存，输入后立即交核心加密保存，界面不保存副本；所有 AI 调用经核心的 provider trait，流式结果以事件推给 UI。
+ - 智能命令提示由本地签名库驱动（毫秒级、零费用、离线可用）；AI 只负责「中文需求→命令+解释」与错误深度诊断。
+ - 网络与代理是目标用户现实：HTTP 客户端必须支持用户自配代理。
+ 
+@@ -55,3 +55,4 @@
+ ## 变更记录
+ 
+ - 2026-12-29：初版架构决定沉淀（意图批次 mvp-shell）；来源：会话内架构对比方案经用户逐项确认（推荐组合 A1+B1+C1+D1+E1 确认；UI 否决 Tauri 后在 W1/W2 间选 W2）。
++- 2026-12-29（评审 cycle 1 裁决 2）：「AI key 不进 UI 层内存」→「key 不在界面层长期驻留或缓存，输入后立即交核心加密保存，界面不保存副本」；原因：任何带输入框的界面下字面承诺都无法成立，改口径后保住「DPAPI 加密、明文不落盘」的实际安全目标且可验收；评审依据：align-flow rvw_dde35c8f78e354cf3ca02adda402fa06 cycle 1 待决问题 2（用户选 A）；需求来源：mvp-shell。
+diff --align-flow a/docs/knowledge/product.md b/docs/knowledge/product.md
+--- a/docs/knowledge/product.md
++++ b/docs/knowledge/product.md
+@@ -2,7 +2,7 @@
+ 
+ ## 当前有效意图与约束
+ 
+-- **目标用户**：不懂命令行的中文 Windows 用户（Windows 10/11），界面、解释、速查库全中文；默认接入国内可用的 AI 服务（如 DeepSeek 等 OpenAI 兼容接口），可自定义。
++- **目标用户**：不懂命令行的中文 Windows 用户（Windows 10/11），界面、解释、速查库全中文；默认支持接入国内可用的 AI 服务（如 DeepSeek 等 OpenAI 兼容接口，预设参数模板），key 由用户自配，可自定义。
+ - **产品承诺**：说中文需求 → 得到命令并**看懂**（逐段解释）→ 确认后执行；失败时自动诊断给修复建议。不识字命令也能安全操作电脑。
+ - **离线可用底线**：没有 AI（未配 key、断网）时产品仍可正常执行命令、用智能命令提示、搜本地速查库；AI 是增强不是前提。
+ - **安全底线**：任何命令（AI 生成或用户输入）都不静默自动执行；高危命令必须二次确认。这条是跨变更不变量。
+@@ -19,7 +19,7 @@
+ 
+ ### AI 参与但离线可用
+ - 背景与理由：用户确认「接入ai，但是不能没有ai用不了」。
+-- 当前决定：BYOK 接 AI（OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT，另支持 Claude）；无 AI 时降级为本地速查库+基础补全。key 由用户自配，本地加密存储，产品方不托管模型。
++- 当前决定：BYOK 接 AI（OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT，另支持 Claude）；无 AI 时降级为本地速查库+智能命令提示。key 由用户自配，本地加密存储，产品方不托管模型。
+ - 评审状态：待评审
+ - 实现情况：待实现
+ 
+@@ -37,7 +37,7 @@
+ 
+ ### 分发与仓库
+ - 背景与理由：用户要求做成给别人用的产品，并提供仓库 github.com/xiaoweizano/WinShellPilot 与仓库级提交身份（xiaoweizano / wangxiaowei.zzxx@gmail.com，不改全局）。
+-- 当前决定：GitHub 管理源码与协作；提交身份仅配置在仓库级。
++- 当前决定：GitHub 管理源码与协作；提交身份仅配置在仓库级；交付形态为 Windows 安装程序（向导安装 + 桌面快捷方式），支撑「双击即用」硬要求与干净机首启验收。
+ - 评审状态：待评审
+ - 实现情况：待实现
+ 
+@@ -44,3 +44,4 @@
+ ## 变更记录
+ 
+ - 2026-12-29：初版对齐结论沉淀（意图批次 mvp-shell，父 issue #1）；来源：会话内用户逐条确认（增强壳、AI+离线、桌面应用、Slint、BYOK、pwsh7 优先、多标签进一版、仓库与身份）。
++- 2026-12-29（评审 cycle 1 裁决 3 与采纳 R11、细节 1）：交付形态补定 Windows 安装程序（向导 + 桌面快捷方式）；「默认接入」改为「默认支持接入……key 由用户自配」（与 BYOK 口径一致）；「基础补全」统一为「智能命令提示」；评审依据：align-flow rvw_dde35c8f78e354cf3ca02adda402fa06 cycle 1（用户选 3A、R11 采纳）；需求来源：mvp-shell。
+diff --align-flow a/openspec/changes/core-ai/design.md b/openspec/changes/core-ai/design.md
+--- a/openspec/changes/core-ai/design.md
++++ b/openspec/changes/core-ai/design.md
+@@ -20,10 +20,11 @@
+ 
+ - provider trait：`chat_stream(messages, options)`；OpenAI 兼容格式一个实现覆盖多家，Claude 单独实现；差异收敛在 provider 内。
+ - key 存储：DPAPI 加密（当前用户作用域）后写本地文件；读取时解密进内存，不写日志。
+-- 生成 prompt：要求模型返回结构化 JSON（命令、解释段落数组、风险标签），解析失败重试一次；风险标签最终以安全闸门分级为准，模型标签仅作展示参考。
++- 生成 prompt：要求模型返回结构化 JSON（命令、解释段落数组、风险标签），解析失败重试一次；风险标签最终以安全闸门分级为准，模型标签仅作展示参考；二次确认弹窗的后果文案由本地安全闸门按分级类别模板生成，不使用模型生成的解释。
+ - 诊断 prompt：输入包含命令、退出码、报错全文；输出原因分析 + 修复命令；修复命令必须经闸门（safety-gate 分级来源无关要求）。
++- 诊断路由：本地规则命中直接返回且不调用 AI，未命中才回落 AI 诊断。
+ - 速查库：内置静态数据（中文任务关键词 → 命令 + 解释），随应用分发；检索按关键词匹配。
+-- 签名查询：会话内用 `Get-Command`/`Get-Help` 动态获取并缓存到 SQLite；离线时仅可用缓存。
++- 签名查询：复用 core-engine 执行内核跑 `Get-Command`/`Get-Help` 动态获取并缓存到 SQLite，复用其编码适配保证中文 5.1 环境下输出不乱码；离线时仅可用缓存。提示数据源另含常用外部工具静态命令表与用户历史（复用命令历史库）两路。
+ - HTTP：reqwest + 用户可配代理；超时与重试在网关层统一处理。
+ 
+ ## Risks / Trade-offs
+diff --align-flow a/openspec/changes/core-ai/proposal.md b/openspec/changes/core-ai/proposal.md
+--- a/openspec/changes/core-ai/proposal.md
++++ b/openspec/changes/core-ai/proposal.md
+@@ -13,7 +13,7 @@
+ - key 管理：Windows DPAPI 加密存储，明文不落盘。
+ - 命令助手：中文需求 → 命令 + 逐段中文解释的结构化生成（含风险标签）；执行失败 → 带命令上下文的原因分析与修复命令。
+ - 本地知识层：中文速查库（常见任务 → 命令 + 解释）、常见错误诊断规则库（拼写、权限、编码、路径）、命令签名查询（`Get-Command`/`Get-Help` 动态获取 + 缓存）。
+-- 降级路径：AI 不可达或未配 key 时，中文需求自动回落本地速查库检索。
++- 降级路径：AI 不可用（未配 key、断网、认证失败、配额不足）时，中文需求自动回落本地速查库检索。
+ 
+ ## Capabilities
+ 
+@@ -28,5 +28,5 @@
+ 
+ ## Impact
+ 
+-- 依赖 `core-engine` 的结构化执行结果（诊断的输入）与安全闸门（AI 产出命令必须过闸门）；被 `ui-main`（卡片内容、提示数据、诊断展示）与 `ui-setup`（provider 配置）依赖。
++- 依赖 `core-engine` 的结构化执行结果（诊断的输入）、安全闸门（AI 产出命令必须过闸门）与执行内核入口（签名查询经它跑 `Get-Command`/`Get-Help`，复用编码适配）；被 `ui-main`（卡片内容、提示数据、诊断展示）与 `ui-setup`（provider 配置）依赖。
+ - 新增依赖：reqwest（HTTP）、Windows DPAPI 绑定（windows crate）。
+diff --align-flow a/openspec/changes/core-ai/specs/ai-gateway/spec.md b/openspec/changes/core-ai/specs/ai-gateway/spec.md
+--- a/openspec/changes/core-ai/specs/ai-gateway/spec.md
++++ b/openspec/changes/core-ai/specs/ai-gateway/spec.md
+@@ -20,3 +20,10 @@
+ #### Scenario: [S3] 代理配置生效（验证：专项回归；触发：网络层变更）
+ - **WHEN** 配置本地代理地址后发起 AI 请求
+ - **THEN** 请求经该代理发出并成功返回（代理侧可见请求记录）
++
++### Requirement: 设置数据存储
++系统 SHALL 通过核心统一存储非 key 设置（provider、模型名、代理等，明文 JSON），保存后可读回；「已完成引导」标记一并纳入该存储。
++
++#### Scenario: [S10] 设置保存与读回（验证：专项回归；触发：设置存储变更）
++- **WHEN** 保存 provider、模型名与代理设置后重新读取
++- **THEN** 读回的设置与保存值一致，且「已完成引导」标记在同一存储中可读写
+diff --align-flow a/openspec/changes/core-ai/specs/command-assistance/spec.md b/openspec/changes/core-ai/specs/command-assistance/spec.md
+--- a/openspec/changes/core-ai/specs/command-assistance/spec.md
++++ b/openspec/changes/core-ai/specs/command-assistance/spec.md
+@@ -20,3 +20,10 @@
+ #### Scenario: [S6] AI 修复命令需确认才执行（验证：基础回归）
+ - **WHEN** 用户接受 AI 的危险修复命令
+ - **THEN** 该命令进入待确认状态，未经确认不执行
++
++### Requirement: 诊断路由
++系统 SHALL 分层路由错误诊断：本地规则命中时直接返回且不调用 AI，未命中才回落 AI 诊断。
++
++#### Scenario: [S11] 本地规则命中时不调用 AI（验证：专项回归；触发：诊断路由变更）
++- **WHEN** 分别提交一条本地规则可命中（命令拼写错）与一条规则接不住的失败命令请求诊断
++- **THEN** 前者由本地规则直接返回建议且不发起 AI 请求，后者才由 AI 诊断返回
+diff --align-flow a/openspec/changes/core-ai/specs/local-knowledge/spec.md b/openspec/changes/core-ai/specs/local-knowledge/spec.md
+--- a/openspec/changes/core-ai/specs/local-knowledge/spec.md
++++ b/openspec/changes/core-ai/specs/local-knowledge/spec.md
+@@ -1,10 +1,10 @@
+ ## ADDED Requirements
+ 
+ ### Requirement: 速查库兜底
+-系统 SHALL 在未配置 AI 或 AI 不可达时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式。
++系统 SHALL 在 AI 不可用（未配置 key、断网、认证失败、配额不足）时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式。
+ 
+-#### Scenario: [S7] 断网时中文需求返回速查库结果（验证：基础回归）
+-- **WHEN** AI 不可达时提交速查库已收录的中文需求（如「查端口占用」）
++#### Scenario: [S7] AI 不可用时中文需求返回速查库结果（验证：基础回归）
++- **WHEN** AI 不可用（如断网或 key 认证失败）时提交速查库已收录的中文需求（如「查端口占用」）
+ - **THEN** 返回对应命令与中文解释，且标注来自本地模式
+ 
+ ### Requirement: 本地诊断规则
+@@ -14,9 +14,13 @@
+ - **WHEN** 提交一条拼错的命令名及其「命令不存在」报错请求诊断
+ - **THEN** 本地诊断返回相似的正确命令建议（如把 Get-Proces 修正为 Get-Process）
+ 
+-### Requirement: 命令签名查询
+-系统 SHALL 提供命令签名查询：返回命令的中文说明与参数列表，数据来自 PowerShell 动态查询并缓存。
++### Requirement: 提示数据源三路
++系统 SHALL 提供智能命令提示数据：本地命令签名库（PowerShell 动态查询并缓存）、常用外部工具命令表与用户历史三路候选，返回命令说明与参数列表。
+ 
+ #### Scenario: [S9] 查询命令签名返回说明与参数（验证：专项回归；触发：签名查询或缓存变更）
+ - **WHEN** 查询一个内置命令（如 Get-Process）的签名
+ - **THEN** 返回该命令的说明与参数列表，第二次查询命中缓存
++
++#### Scenario: [S12] 外部工具与用户历史候选（验证：专项回归；触发：提示数据源变更）
++- **WHEN** 分别输入常用外部工具（如 git）的子命令前缀和一条曾执行过的命令前缀
++- **THEN** 提示返回对应的外部工具候选与历史命令候选
+diff --align-flow a/openspec/changes/core-ai/tasks.md b/openspec/changes/core-ai/tasks.md
+--- a/openspec/changes/core-ai/tasks.md
++++ b/openspec/changes/core-ai/tasks.md
+@@ -4,6 +4,7 @@
+ - [ ] 1.2 Claude provider 实现【验证 S2】
+ - [ ] 1.3 key DPAPI 加密存储与读取【验证 S1】
+ - [ ] 1.4 HTTP 代理配置支持【验证 S3】
++- [ ] 1.5 非 key 设置（provider、模型名、代理）与引导完成标记的统一存储【验证 S10】
+ 
+ ## 2. 命令助手
+ 
+@@ -10,9 +11,10 @@
+ - [ ] 2.1 需求→命令生成 prompt 与结构化解析（命令、逐段解释、风险标签）【验证 S4】
+ - [ ] 2.2 错误诊断 prompt（命令上下文 → 原因 + 修复命令）【验证 S5】
+ - [ ] 2.3 AI 产出接入安全闸门（来源标记、待确认路径）【验证 S6】
++- [ ] 2.4 诊断路由：本地规则命中直接返回、未命中回落 AI【验证 S11】
+ 
+ ## 3. 本地知识层
+ 
+-- [ ] 3.1 中文速查库数据与检索，断网回落路径【验证 S7】
++- [ ] 3.1 中文速查库数据与检索，AI 不可用回落路径【验证 S7】
+ - [ ] 3.2 本地诊断规则库（拼写、权限、编码、路径）【验证 S8】
+-- [ ] 3.3 命令签名查询（Get-Command/Get-Help 动态 + SQLite 缓存）【验证 S9】
++- [ ] 3.3 提示数据源三路：命令签名查询（经执行内核 + SQLite 缓存）、常用外部工具命令表、用户历史【验证 S9、S12】
+diff --align-flow a/openspec/changes/core-engine/design.md b/openspec/changes/core-engine/design.md
+--- a/openspec/changes/core-engine/design.md
++++ b/openspec/changes/core-engine/design.md
+@@ -19,7 +19,9 @@
+ ## Decisions
+ 
+ - 每命令独立启动（C1）：`pwsh/powershell -NoProfile -NonInteractive -Command`，工作目录用进程 cwd 注入、环境变量显式注入。弃选长驻管道进程：提示符与输出边界解析脆弱、GBK 处理复杂（architecture.md 已记录）。
+-- 版本探测：在 PATH 中找 pwsh，找到则用 pwsh 7；否则回退 powershell（5.1），实际版本写入会话信息。
++- 会话状态捕获：每条命令执行后查询当前目录与环境变量的变化量并更新会话状态，下条命令注入；无法感知的形式（如命令内部启动子进程改目录）不在捕获范围，此边界即验收口径。
++- 版本探测：在 PATH 中找 pwsh，找到则用 pwsh 7；找到但启动失败时同样回退 powershell（5.1）；PATH 没有 pwsh 时直接回退 5.1；实际使用的版本写入会话信息。
++- 风险分级 fail-safe：无规则命中的命令一律不低于「需确认」，复合命令（分号、管道串联）按组成部分取最高风险；分级只增不减，保证未识别命令不会静默执行。
+ - 编码：优先通过启动参数强制 UTF-8 输出；对 5.1 按控制台代码页检测做 GBK 解码兜底。
+ - 中止：执行任务持有子进程句柄，中止时结束整个进程树。
+ - 历史用 SQLite（rusqlite），按标签页会话组织。
+@@ -34,4 +36,4 @@
+ ### 基础回归准入依据
+ 
+ - S1、S2、S3、S4（command-execution）：执行正确性、会话状态、版本策略、GBK 编码是产品一切功能的底线（product.md 产品承诺）；任何看似无关的改动（依赖升级、进程参数调整）都可能破坏它，且中文用户环境漏检即乱码不可用；现有无任何其他测试覆盖。
+-- S6、S7、S8、S9（safety-gate）：「高危必确认、AI 与手输同规则」是安全承诺（product.md 安全底线，跨变更不变量），破坏即静默危险执行，漏检后果不可逆。
++- S6、S7、S8、S9、S10（safety-gate）：「高危必确认、AI 与手输同规则、未识别命令 fail-safe」是安全承诺（product.md 安全底线，跨变更不变量），破坏即静默危险执行，漏检后果不可逆。
+diff --align-flow a/openspec/changes/core-engine/specs/command-execution/spec.md b/openspec/changes/core-engine/specs/command-execution/spec.md
+--- a/openspec/changes/core-engine/specs/command-execution/spec.md
++++ b/openspec/changes/core-engine/specs/command-execution/spec.md
+@@ -10,16 +10,16 @@
+ ### Requirement: 会话状态保持
+ 系统 SHALL 在会话内保持工作目录与环境变量，后续命令在最近一次切换目录之后的位置执行。
+ 
+-#### Scenario: [S2] 工作目录跨命令保持（验证：基础回归）
+-- **WHEN** 会话内先切换到一个子目录，再执行显示当前位置的命令
+-- **THEN** 显示的位置是该子目录
++#### Scenario: [S2] 工作目录与环境变量跨命令保持（验证：基础回归）
++- **WHEN** 会话内先切换到一个子目录并设置一个环境变量，再执行显示当前位置与该环境变量的命令
++- **THEN** 显示的位置是该子目录，环境变量值与设置一致
+ 
+ ### Requirement: 版本选择
+ 系统 SHALL 优先使用 pwsh 7，检测不到时回退 Windows PowerShell 5.1，并报告实际使用的版本。
+ 
+ #### Scenario: [S3] 优先 pwsh 7 回退 5.1（验证：基础回归）
+-- **WHEN** 初始化会话时环境中存在 pwsh 7，随后移除 pwsh 7 再初始化一次
+-- **THEN** 第一次会话使用 pwsh 7，第二次回退 5.1，且两次都报告了实际使用的版本
++- **WHEN** 初始化会话时环境中存在 pwsh 7（或存在 pwsh 但启动失败），随后移除 pwsh 7 再初始化一次
++- **THEN** 第一次会话使用 pwsh 7（启动失败时回退 5.1 并如实报告），第二次回退 5.1，且每次都报告实际使用的版本
+ 
+ ### Requirement: 编码适配
+ 系统 SHALL 将中文 Windows PowerShell 5.1 的 GBK 输出正确转换为 UTF-8。
+@@ -27,6 +27,13 @@
+ #### Scenario: [S4] GBK 输出不乱码（验证：基础回归）
+ - **WHEN** 在 5.1 会话中执行输出固定中文文本的命令
+ - **THEN** 返回的 UTF-8 输出与原中文文本一致，无替换字符
++
++### Requirement: 中止执行
++系统 SHALL 支持中止执行中的命令：结束进程、停止后续输出，并把该命令标注为已中止。
++
++#### Scenario: [S11] 中止执行中的命令（验证：专项回归；触发：执行生命周期变更）
++- **WHEN** 一条长时间运行的命令执行中收到中止请求
++- **THEN** 进程结束、不再有后续输出，该命令以「已中止」状态记录
+ 
+ ### Requirement: 命令历史
+ 系统 SHALL 把每条已执行命令的时间、命令文本、退出码写入本地历史库，并支持查询最近记录。
+diff --align-flow a/openspec/changes/core-engine/specs/safety-gate/spec.md b/openspec/changes/core-engine/specs/safety-gate/spec.md
+--- a/openspec/changes/core-engine/specs/safety-gate/spec.md
++++ b/openspec/changes/core-engine/specs/safety-gate/spec.md
+@@ -1,11 +1,15 @@
+ ## ADDED Requirements
+ 
+ ### Requirement: 风险分级
+-系统 SHALL 对每条待执行命令给出风险分级（安全、需确认、危险）；删除文件/目录类、修改系统设置类命令不得低于「需确认」。
++系统 SHALL 对每条待执行命令给出风险分级（安全、需确认、危险）；删除文件/目录类、修改系统设置类命令不得低于「需确认」；没有规则命中的命令一律不低于「需确认」，复合命令（分号、管道串联）按组成部分取最高风险。
+ 
+ #### Scenario: [S9] 危险类别命令的分级（验证：基础回归）
+ - **WHEN** 分别提交删除目录树的命令与修改系统服务的命令
+ - **THEN** 两者的分级结果都不低于「需确认」
++
++#### Scenario: [S10] 未识别命令与复合命令的 fail-safe 分级（验证：基础回归）
++- **WHEN** 分别提交一条没有规则命中的命令，和一条「只读命令与删除命令串联」的复合命令
++- **THEN** 未识别命令的分级不低于「需确认」；复合命令的分级等于组成部分中的最高风险
+ 
+ ### Requirement: 二次确认
+ 系统 SHALL 只执行被用户确认的「需确认」及以上分级命令，未经确认一律不执行。
+diff --align-flow a/openspec/changes/core-engine/tasks.md b/openspec/changes/core-engine/tasks.md
+--- a/openspec/changes/core-engine/tasks.md
++++ b/openspec/changes/core-engine/tasks.md
+@@ -1,13 +1,13 @@
+ ## 1. 执行内核
+ 
+ - [ ] 1.1 建 crate `win-ps-core`：会话结构与版本探测（pwsh 7 优先回退 5.1）【验证 S3】
+-- [ ] 1.2 命令执行：异步 spawn、实时输出流、退出码、中止进程树【验证 S1】
++- [ ] 1.2 命令执行：异步 spawn、实时输出流、退出码、中止进程树【验证 S1、S11】
+ - [ ] 1.3 会话状态：工作目录与环境变量注入与保持【验证 S2】
+ - [ ] 1.4 编码适配：UTF-8 强制 + 5.1 GBK 兜底解码【验证 S4】
+ 
+ ## 2. 安全闸门
+ 
+-- [ ] 2.1 风险分级规则（删除、系统设置、网络下载等类别）与分级 API【验证 S9】
++- [ ] 2.1 风险分级规则（删除、系统设置、网络下载等类别）、fail-safe 默认与复合命令取最高风险、分级 API【验证 S9、S10】
+ - [ ] 2.2 确认后执行路径与来源标记（AI/手输同规则）【验证 S8】
+ 
+ ## 3. 历史存储
+diff --align-flow a/openspec/changes/ui-main/proposal.md b/openspec/changes/ui-main/proposal.md
+--- a/openspec/changes/ui-main/proposal.md
++++ b/openspec/changes/ui-main/proposal.md
+@@ -33,9 +33,9 @@
+ 
+ - 入口与前置：用户双击打开应用；首次启动先见引导（见 ui-setup），跳过即进入本地模式主界面。
+ - 主路径：
+-  1. 主窗口输入区：默认露出输入框、当前标签页标题、历史侧栏；输入中文时下方提示「Enter 交给 AI」；输入命令时弹出本地提示候选（命令名 + 中文一句话说明 + 参数提示，方向键可选）→ 按 Enter 或采纳候选。
++  1. 主窗口输入区：默认露出输入框、当前标签页标题、历史侧栏；输入中文时下方提示「Enter 交给 AI」；输入命令时弹出本地提示候选（命令名 + 中文一句话说明 + 参数提示，方向键可选，候选来自签名库、常用外部工具与历史）→ 按 Enter 或采纳候选；懂命令的用户直接输入完整命令按 Enter 直接执行（同走安全闸门）。
+   2. AI 生成中：露出流式进度指示；完成后展示命令卡片（命令代码块、逐段中文解释、风险标签、「执行」按钮）。
+-  3. 确认执行：点「执行」；「需确认/危险」命令弹红色二次确认（写明后果 + 「仍要执行/取消」）。
++  3. 确认执行：点「执行」；「需确认/危险」命令弹红色二次确认（写明后果 + 「仍要执行/取消」，后果文案按本地安全闸门分级模板生成，不用模型文案）。
+   4. 输出区：流式显示执行输出，列表类输出尽量转表格；完成后命令进入本标签历史。
+   5. 失败诊断：自动展示诊断卡片（本地规则结果或 AI 分析）；修复命令以新卡片呈现，需确认才执行。
+ - 关键分支与出错恢复：
+diff --align-flow a/openspec/changes/ui-main/specs/main-window/spec.md b/openspec/changes/ui-main/specs/main-window/spec.md
+--- a/openspec/changes/ui-main/specs/main-window/spec.md
++++ b/openspec/changes/ui-main/specs/main-window/spec.md
+@@ -28,6 +28,20 @@
+ - **WHEN** 一条命令执行失败
+ - **THEN** 界面自动出现诊断卡片（原因分析），修复命令以待确认卡片呈现，不自动执行
+ 
++### Requirement: 执行中止
++界面 SHALL 在输出区提供停止入口，中止后标注「已中止」。
++
++#### Scenario: [S8] 停止执行中的命令（验证：专项回归；触发：UI 主流程变更）
++- **WHEN** 执行中在输出区点击「停止」
++- **THEN** 输出停止更新并显示「已中止」标注
++
++### Requirement: 直接输入命令执行
++界面 SHALL 支持直接输入命令回车后经安全闸门执行；危险命令弹红色二次确认。
++
++#### Scenario: [S9] 手输命令直接执行并走闸门（验证：专项回归；触发：UI 主流程变更）
++- **WHEN** 在输入区分别直接输入一条普通命令和一条危险命令后回车
++- **THEN** 普通命令直接执行并显示输出；危险命令弹出红色二次确认，确认后才执行
++
+ ### Requirement: 断流恢复
+ 界面 SHALL 在 AI 流式生成中断时保留已收到的内容并提供重试入口。
+ 
+diff --align-flow a/openspec/changes/ui-main/tasks.md b/openspec/changes/ui-main/tasks.md
+--- a/openspec/changes/ui-main/tasks.md
++++ b/openspec/changes/ui-main/tasks.md
+@@ -6,7 +6,8 @@
+ ## 2. 命令卡片与执行
+ 
+ - [ ] 2.1 命令卡片组件（代码块、解释段落、风险标签、执行按钮）与流式生成状态【验证 S1】
+-- [ ] 2.2 执行确认（含危险命令二次确认弹窗）与输出区流式渲染、表格化【验证 S2】
++- [ ] 2.2 执行确认（含危险命令二次确认弹窗、后果文案按闸门分级模板）与输出区流式渲染、表格化、停止入口【验证 S2、S8】
++- [ ] 2.3 直接输入命令执行路径（回车执行、同走安全闸门）【验证 S9】
+ 
+ ## 3. 提示与诊断
+ 
+diff --align-flow a/openspec/changes/ui-setup/proposal.md b/openspec/changes/ui-setup/proposal.md
+--- a/openspec/changes/ui-setup/proposal.md
++++ b/openspec/changes/ui-setup/proposal.md
+@@ -1,7 +1,7 @@
+ 知识基线：docs/knowledge/product.md docs/knowledge/architecture.md
+ 意图批次：mvp-shell
+ 意图 issue：#1
+-依赖 change：core-ai
++依赖 change：core-ai core-engine
+ 
+ ## Why
+ 
+@@ -10,7 +10,8 @@
+ ## What Changes
+ 
+ - 首次启动引导：说明产品是什么、可选配置 AI（选 provider、填 key、测连通）、可跳过进入本地模式。
+-- 设置页：AI 配置（provider、key、模型名、代理）、连通测试、数据（清空历史）。
++- 设置页：AI 配置（provider、key、模型名、代理）、连通测试、数据（清空历史，需二次确认）。
++- Windows 安装程序打包：向导安装 + 桌面快捷方式（评审裁决 3A 定下的交付形态）。
+ - 降级状态提示：未配 key 或断网时主界面明确标注本地模式与配置入口（展示归属 ui-main，本 change 提供状态来源）。
+ 
+ ## Capabilities
+@@ -24,8 +25,8 @@
+ 
+ ## Impact
+ 
+-- 依赖 `core-ai`（key 加密存储、provider 连通测试、代理配置）；与 `ui-main` 共享 Slint 应用。
+-- 设置数据存本地，key 经 DPAPI 加密（core-ai 的 ai-gateway 能力）。
++- 依赖 `core-ai`（key 加密存储、provider 连通测试、代理配置、设置统一存储）与 `core-engine`（清空命令历史）；与 `ui-main` 共享 Slint 应用。
++- 设置数据存本地，key 经 DPAPI 加密（core-ai 的 ai-gateway 能力）；引入打包工具链产出 Windows 安装程序。
+ 
+ ## 用户旅程
+ 
+@@ -32,7 +33,7 @@
+ - 入口与前置：安装后首次双击启动应用；此后从主窗口的设置入口进入设置页。
+ - 主路径：
+   1. 首次启动引导：默认露出产品一句话说明、「配置 AI」与「先不配置，直接使用」两个入口；选择配置 → 依次露出 provider 选择（DeepSeek/OpenAI 兼容/Claude）、key 输入框、可选模型名与代理地址、「测试连接」按钮 → 测试通过显示 ✓ 并进入主界面；跳过 → 直接进入本地模式主界面。
+-  2. 设置页：露出当前 provider、脱敏的 key 状态（已配置/未配置）、模型名、代理地址、「测试连接」、清空历史按钮；修改保存后即时生效。
++  2. 设置页：露出当前 provider、脱敏的 key 状态（已配置/未配置）、模型名、代理地址、「测试连接」、清空历史按钮（点击后弹确认框，写明只清命令历史、不可恢复，确认后才清空并反馈）；修改保存后即时生效。
+ - 关键分支与出错恢复：
+   - 连通测试失败：显示失败原因（key 无效/网络不通/代理不通）与对应指引，不阻塞保存。
+   - key 无效仍在使用 AI 时：卡片区域给出「key 无效，去设置」的明确提示。
+diff --align-flow a/openspec/changes/ui-setup/specs/settings-onboarding/spec.md b/openspec/changes/ui-setup/specs/settings-onboarding/spec.md
+--- a/openspec/changes/ui-setup/specs/settings-onboarding/spec.md
++++ b/openspec/changes/ui-setup/specs/settings-onboarding/spec.md
+@@ -20,3 +20,17 @@
+ #### Scenario: [S3] 本地模式提示与配置入口（验证：专项回归；触发：降级提示变更）
+ - **WHEN** 未配置 key 时进入主界面
+ - **THEN** 界面出现本地模式标注与可点击的配置入口，点击进入设置页
++
++### Requirement: 清空历史需确认
++设置页的清空历史 SHALL 二次确认后执行：确认框写明只清命令历史、不可恢复，确认后清空并反馈结果。
++
++#### Scenario: [S4] 清空历史二次确认（验证：专项回归；触发：设置流程变更）
++- **WHEN** 在设置页点「清空历史」并在确认框点「确认」后再查命令历史；另一次点「取消」
++- **THEN** 确认后历史被清空（不可再查到原记录），取消时不发生任何删除
++
++### Requirement: 安装程序
++交付产物 SHALL 为 Windows 安装程序：向导安装并在桌面创建快捷方式，安装后可双击启动应用。
++
++#### Scenario: [S5] 安装后应用可启动（验证：专项回归；触发：打包配置变更）
++- **WHEN** 运行安装程序完成向导安装
++- **THEN** 桌面出现快捷方式，双击可启动应用
+diff --align-flow a/openspec/changes/ui-setup/tasks.md b/openspec/changes/ui-setup/tasks.md
+--- a/openspec/changes/ui-setup/tasks.md
++++ b/openspec/changes/ui-setup/tasks.md
+@@ -7,4 +7,8 @@
+ - [ ] 2.1 AI 配置表单（provider 预设、key 掩码输入、模型名、代理）与加密保存【验证 S2】
+ - [ ] 2.2 连通测试与失败原因指引【验证 S2】
+ - [ ] 2.3 本地模式降级标注与配置入口联动【验证 S3】
+-- [ ] 2.4 清空历史数据入口
++- [ ] 2.4 清空历史（二次确认后执行并反馈）【验证 S4】
++
++## 3. 安装程序
++
++- [ ] 3.1 Windows 安装程序打包（向导安装 + 桌面快捷方式）【验证 S5】

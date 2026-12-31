@@ -1,0 +1,81 @@
+{
+  "reviewer": "adversarial-reviewer",
+  "role": "adversary",
+  "requested_model": "router/adversary",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "用户 key 凭据状态与失败处理在本批材料内：core-ai 降级触发清单把「认证失败」列为回落条件（「认证失败、配额不足、请求超时、服务端错误——凡 AI 调用失败均回落」），ui-setup 对 key 无效给「key 无效，去设置」指引；key 经 DPAPI 加密存储、连通测试把 key 发往用户自配 provider。"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "设置页清空历史确认框写明「只清命令历史、不可恢复」（ui-setup S4），core-engine S12 验收「清空后各会话均查询不到原记录」——本批新增全库范围、不可恢复的用户命令历史批量删除。"
+    }
+  ],
+  "findings": [
+    {
+      "id": "A-17",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "系统 SHALL 在 AI 不可用（未配置 key、断网、认证失败、配额不足、请求超时、服务端错误，凡 AI 调用失败）时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式。",
+          "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+        },
+        {
+          "quote": "界面 SHALL 在 AI 流式生成中断时保留已收到的内容并提供重试入口。",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        },
+        {
+          "quote": "AI 中途断流：卡片保留已收到的部分，展示「重试」按钮。",
+          "source": "openspec/changes/ui-main/proposal.md"
+        }
+      ],
+      "plain_title": "断流恢复与凡失败均回落相矛盾",
+      "scenario": "用户在「AI 需求」模式提交中文需求，生成中途连接断开。",
+      "consequence": "同一触发事件两条验收互斥：按 S7 应回落速查库，按 ui-main S5 应回落速查库则部分内容与重试入口消失，S5 验收过不了；按 S5 保留重试则未回落，S7 验收过不了。",
+      "recommendation": "本次改动 core-ai S7 新增「凡 AI 调用失败均回落」（解决 A-16 时扩大触发），与未改动的 ui-main S5 断流恢复冲突。建议把回落触发限定为未产生增量内容前的调用失败；流式中断走断流恢复，保留已收内容与重试，不回落速查库。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+          "openspec/changes/ui-main/specs/main-window/spec.md",
+          "openspec/changes/ui-main/proposal.md"
+        ]
+      }
+    },
+    {
+      "id": "A-18",
+      "severity_suggestion": "P3",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "卸载经系统控制面板移除全部安装文件（用户数据保留），与 proposal 打包条目、tasks 3.1 与 [S5] 安装验收对齐。",
+          "source": "openspec/changes/ui-setup/design.md"
+        },
+        {
+          "quote": "- [ ] 3.1 Windows 安装程序打包（向导安装 + 桌面快捷方式）【验证 S5】",
+          "source": "openspec/changes/ui-setup/tasks.md"
+        }
+      ],
+      "plain_title": "卸载承诺没有任务与验收",
+      "scenario": "用户安装后从控制面板卸载，再重装想找回历史。",
+      "consequence": "本次新增 design 决定承诺卸载保留用户数据，但 tasks 与 [S5] 都只覆盖安装，卸载行为无人验证，实现违背承诺也发现不了。",
+      "recommendation": "本次改动 ui-setup design 新增卸载承诺。建议在 tasks 3.1 补卸载行为与验证，写明保留范围（历史、设置、加密 key）；或在 design 删除卸载承诺。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/ui-setup/tasks.md",
+          "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+        ]
+      }
+    }
+  ]
+}

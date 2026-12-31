@@ -1,0 +1,91 @@
+{
+  "project": {
+    "platform": "github",
+    "host": "github.com",
+    "project": "xiaoweizano/WinShellPilot"
+  },
+  "issues": [
+    {
+      "number": 1,
+      "title": "Windows 用户不会用 PowerShell 命令，需要一个 AI 辅助、中文解释的增强壳",
+      "labels": [
+        "意图:对齐中"
+      ],
+      "state": "open",
+      "milestone": null,
+      "file": "issue-1.md",
+      "url": "https://github.com/xiaoweizano/WinShellPilot/issues/1",
+      "comments": 0,
+      "role": "requested",
+      "children": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "children_complete": true,
+      "children_reason": null,
+      "body_fingerprint": "5f6b127d4c4803353d81e7864cae31f4a98ffe34d54f53757d7616a7e34d4415"
+    },
+    {
+      "number": 2,
+      "title": "[change:core-engine] PowerShell 执行内核与会话状态",
+      "labels": [
+        "执行:待执行",
+        "评审:待评审"
+      ],
+      "state": "open",
+      "milestone": null,
+      "file": "issue-2.md",
+      "url": "https://github.com/xiaoweizano/WinShellPilot/issues/2",
+      "comments": 0,
+      "role": "child",
+      "body_fingerprint": "6f222beb482a7e724bd629137cc32641448ea229d33f67285b87416f32ea21e0"
+    },
+    {
+      "number": 3,
+      "title": "[change:core-ai] AI 网关与本地知识层",
+      "labels": [
+        "执行:待执行",
+        "评审:待评审"
+      ],
+      "state": "open",
+      "milestone": null,
+      "file": "issue-3.md",
+      "url": "https://github.com/xiaoweizano/WinShellPilot/issues/3",
+      "comments": 0,
+      "role": "child",
+      "body_fingerprint": "1d8290d4e212354e9aa9a491aec47ad762aa88efaa6f451442fa4a971f2b3b29"
+    },
+    {
+      "number": 4,
+      "title": "[change:ui-main] 主窗口界面与多标签会话",
+      "labels": [
+        "执行:待执行",
+        "评审:待评审"
+      ],
+      "state": "open",
+      "milestone": null,
+      "file": "issue-4.md",
+      "url": "https://github.com/xiaoweizano/WinShellPilot/issues/4",
+      "comments": 0,
+      "role": "child",
+      "body_fingerprint": "dee008df41558c7b4bee704116a0998a696761c9596837ca2026ffc1fb65f805"
+    },
+    {
+      "number": 5,
+      "title": "[change:ui-setup] 首次引导与设置页",
+      "labels": [
+        "执行:待执行",
+        "评审:待评审"
+      ],
+      "state": "open",
+      "milestone": null,
+      "file": "issue-5.md",
+      "url": "https://github.com/xiaoweizano/WinShellPilot/issues/5",
+      "comments": 0,
+      "role": "child",
+      "body_fingerprint": "28dc82039f98230ae30eb527425c036f17d221a8b426af1fd57a411987d6d208"
+    }
+  ]
+}

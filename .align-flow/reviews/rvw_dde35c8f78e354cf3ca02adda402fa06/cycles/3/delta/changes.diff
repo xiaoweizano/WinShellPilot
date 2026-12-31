@@ -1,0 +1,241 @@
+diff --align-flow a/docs/knowledge/product.md b/docs/knowledge/product.md
+--- a/docs/knowledge/product.md
++++ b/docs/knowledge/product.md
+@@ -6,7 +6,7 @@
+ - **产品承诺**：说中文需求 → 得到命令并**看懂**（逐段解释）→ 确认后执行；失败时自动诊断给修复建议。不识字命令也能安全操作电脑。
+ - **离线可用底线**：没有 AI（未配 key、断网）时产品仍可正常执行命令、用智能命令提示、搜本地速查库；AI 是增强不是前提。
+ - **安全底线**：任何命令（AI 生成或用户输入）都不静默自动执行；高危命令必须二次确认。这条是跨变更不变量。
+-- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试）、首次启动引导、pwsh 7 优先回退 5.1、GBK/UTF-8 编码适配、历史记录。
++- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试、清空历史）、首次启动引导、pwsh 7 优先回退 5.1、GBK/UTF-8 编码适配、历史记录、Windows 安装程序打包。
+ - **非目标（第一版不做）**：命令收藏夹、导出 .ps1 脚本、自动更新、macOS/Linux 支持、命令学习教程、托管 AI 服务。均列为后续扩展候选，用户点名才纳入。
+ 
+ ## 重要决定
+@@ -44,4 +44,5 @@
+ ## 变更记录
+ 
+ - 2026-12-29：初版对齐结论沉淀（意图批次 mvp-shell，父 issue #1）；来源：会话内用户逐条确认（增强壳、AI+离线、桌面应用、Slint、BYOK、pwsh7 优先、多标签进一版、仓库与身份）。
++- 2026-12-29（评审 cycle 2 采纳 R9、细节 1）：第一版范围补「Windows 安装程序打包」，设置页括号补「清空历史」；评审依据：align-flow rvw_dde35c8f78e354cf3ca02adda402fa06 cycle 2；需求来源：mvp-shell。
+ - 2026-12-29（评审 cycle 1 裁决 3 与采纳 R11、细节 1）：交付形态补定 Windows 安装程序（向导 + 桌面快捷方式）；「默认接入」改为「默认支持接入……key 由用户自配」（与 BYOK 口径一致）；「基础补全」统一为「智能命令提示」；评审依据：align-flow rvw_dde35c8f78e354cf3ca02adda402fa06 cycle 1（用户选 3A、R11 采纳）；需求来源：mvp-shell。
+diff --align-flow a/openspec/changes/core-ai/design.md b/openspec/changes/core-ai/design.md
+--- a/openspec/changes/core-ai/design.md
++++ b/openspec/changes/core-ai/design.md
+@@ -24,7 +24,7 @@
+ - 诊断 prompt：输入包含命令、退出码、报错全文；输出原因分析 + 修复命令；修复命令必须经闸门（safety-gate 分级来源无关要求）。
+ - 诊断路由：本地规则命中直接返回且不调用 AI，未命中才回落 AI 诊断。
+ - 速查库：内置静态数据（中文任务关键词 → 命令 + 解释），随应用分发；检索按关键词匹配。
+-- 签名查询：复用 core-engine 执行内核跑 `Get-Command`/`Get-Help` 动态获取并缓存到 SQLite，复用其编码适配保证中文 5.1 环境下输出不乱码；离线时仅可用缓存。提示数据源另含常用外部工具静态命令表与用户历史（复用命令历史库）两路。
++- 签名查询：复用 core-engine 执行内核跑 `Get-Command`/`Get-Help` 动态获取并缓存到 SQLite，复用其编码适配保证中文 5.1 环境下输出不乱码；离线时仅可用缓存；内部调用不写入命令历史、不进确认流程。提示数据源另含常用外部工具静态命令表与用户历史（复用命令历史库）两路。
+ - HTTP：reqwest + 用户可配代理；超时与重试在网关层统一处理。
+ 
+ ## Risks / Trade-offs
+diff --align-flow a/openspec/changes/core-ai/proposal.md b/openspec/changes/core-ai/proposal.md
+--- a/openspec/changes/core-ai/proposal.md
++++ b/openspec/changes/core-ai/proposal.md
+@@ -13,7 +13,7 @@
+ - key 管理：Windows DPAPI 加密存储，明文不落盘。
+ - 命令助手：中文需求 → 命令 + 逐段中文解释的结构化生成（含风险标签）；执行失败 → 带命令上下文的原因分析与修复命令。
+ - 本地知识层：中文速查库（常见任务 → 命令 + 解释）、常见错误诊断规则库（拼写、权限、编码、路径）、命令签名查询（`Get-Command`/`Get-Help` 动态获取 + 缓存）。
+-- 降级路径：AI 不可用（未配 key、断网、认证失败、配额不足）时，中文需求自动回落本地速查库检索。
++- 降级路径：AI 不可用（未配 key、断网、认证失败、配额不足、请求超时、服务端错误——凡 AI 调用失败均回落）时，中文需求自动回落本地速查库检索。
+ 
+ ## Capabilities
+ 
+diff --align-flow a/openspec/changes/core-ai/specs/local-knowledge/spec.md b/openspec/changes/core-ai/specs/local-knowledge/spec.md
+--- a/openspec/changes/core-ai/specs/local-knowledge/spec.md
++++ b/openspec/changes/core-ai/specs/local-knowledge/spec.md
+@@ -1,10 +1,10 @@
+ ## ADDED Requirements
+ 
+ ### Requirement: 速查库兜底
+-系统 SHALL 在 AI 不可用（未配置 key、断网、认证失败、配额不足）时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式。
++系统 SHALL 在 AI 不可用（未配置 key、断网、认证失败、配额不足、请求超时、服务端错误，凡 AI 调用失败）时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式。
+ 
+ #### Scenario: [S7] AI 不可用时中文需求返回速查库结果（验证：基础回归）
+-- **WHEN** AI 不可用（如断网或 key 认证失败）时提交速查库已收录的中文需求（如「查端口占用」）
++- **WHEN** AI 不可用（如断网、key 认证失败或 AI 返回 5xx）时提交速查库已收录的中文需求（如「查端口占用」）
+ - **THEN** 返回对应命令与中文解释，且标注来自本地模式
+ 
+ ### Requirement: 本地诊断规则
+diff --align-flow a/openspec/changes/core-engine/design.md b/openspec/changes/core-engine/design.md
+--- a/openspec/changes/core-engine/design.md
++++ b/openspec/changes/core-engine/design.md
+@@ -23,7 +23,7 @@
+ - 版本探测：在 PATH 中找 pwsh，找到则用 pwsh 7；找到但启动失败时同样回退 powershell（5.1）；PATH 没有 pwsh 时直接回退 5.1；实际使用的版本写入会话信息。
+ - 风险分级 fail-safe：无规则命中的命令一律不低于「需确认」，复合命令（分号、管道串联）按组成部分取最高风险；分级只增不减，保证未识别命令不会静默执行。
+ - 编码：优先通过启动参数强制 UTF-8 输出；对 5.1 按控制台代码页检测做 GBK 解码兜底。
+-- 中止：执行任务持有子进程句柄，中止时结束整个进程树。
++- 中止：执行任务持有子进程句柄，中止时结束整个进程树；被中止的命令不捕获状态变化，会话状态以最后一条完成的命令为准。
+ - 历史用 SQLite（rusqlite），按标签页会话组织。
+ - 引号转义兜底：对含复杂嵌套引号的命令改走临时脚本文件执行（对应 architecture.md 待验证项，验证后定稿）。
+ - 状态归属：会话状态只归内核；AI 层与 UI 只读查询。
+diff --align-flow a/openspec/changes/core-engine/specs/command-execution/spec.md b/openspec/changes/core-engine/specs/command-execution/spec.md
+--- a/openspec/changes/core-engine/specs/command-execution/spec.md
++++ b/openspec/changes/core-engine/specs/command-execution/spec.md
+@@ -33,11 +33,22 @@
+ 
+ #### Scenario: [S11] 中止执行中的命令（验证：专项回归；触发：执行生命周期变更）
+ - **WHEN** 一条长时间运行的命令执行中收到中止请求
+-- **THEN** 进程结束、不再有后续输出，该命令以「已中止」状态记录
++- **THEN** 进程结束、不再有后续输出，该命令以「已中止」状态记录，会话状态保持在最后一条完成命令的位置与环境变量
+ 
+ ### Requirement: 命令历史
+-系统 SHALL 把每条已执行命令的时间、命令文本、退出码写入本地历史库，并支持查询最近记录。
++系统 SHALL 把每条已执行命令的时间、命令文本、退出码写入本地历史库，并支持查询最近记录；执行内核的内部调用（如签名查询的 Get-Command/Get-Help 探测）不写入历史、不进确认流程，只写签名缓存。
+ 
+ #### Scenario: [S5] 查询最近历史（验证：专项回归；触发：历史存储或查询接口变更）
+ - **WHEN** 执行多条命令后查询最近历史
+ - **THEN** 返回的记录条数与顺序和最近执行一致，且包含时间与退出码
++
++#### Scenario: [S13] 内部调用不写入历史（验证：专项回归；触发：历史功能或签名查询变更）
++- **WHEN** 内部执行一次签名查询探测（Get-Command/Get-Help）后查询历史
++- **THEN** 历史中不含该内部调用记录，签名缓存已更新
++
++### Requirement: 清空命令历史
++系统 SHALL 支持清空全部标签会话的命令历史：清空后各会话均查询不到原记录；清空时仍在执行的命令完成后按清空后的新历史写入。
++
++#### Scenario: [S12] 清空后全库不可查（验证：专项回归；触发：历史功能变更）
++- **WHEN** 在多标签会话各有历史记录时执行一次全量清空，随后在任一会话查询历史（期间一条执行中命令完成）
++- **THEN** 所有会话都查询不到清空前的记录，执行中命令完成后的新记录按清空后的历史保留
+diff --align-flow a/openspec/changes/core-engine/specs/safety-gate/spec.md b/openspec/changes/core-engine/specs/safety-gate/spec.md
+--- a/openspec/changes/core-engine/specs/safety-gate/spec.md
++++ b/openspec/changes/core-engine/specs/safety-gate/spec.md
+@@ -11,6 +11,13 @@
+ - **WHEN** 分别提交一条没有规则命中的命令，和一条「只读命令与删除命令串联」的复合命令
+ - **THEN** 未识别命令的分级不低于「需确认」；复合命令的分级等于组成部分中的最高风险
+ 
++### Requirement: 分级后果文案
++系统 SHALL 为每个风险分级类别提供固定的中文后果模板文案，供界面确认弹窗取用。
++
++#### Scenario: [S14] 分级类别返回后果模板（验证：专项回归；触发：分级模板变更）
++- **WHEN** 分别请求「需确认」与「危险」分级的后果文案
++- **THEN** 返回各自类别的固定中文后果模板，供确认弹窗直接展示
++
+ ### Requirement: 二次确认
+ 系统 SHALL 只执行被用户确认的「需确认」及以上分级命令，未经确认一律不执行。
+ 
+diff --align-flow a/openspec/changes/core-engine/tasks.md b/openspec/changes/core-engine/tasks.md
+--- a/openspec/changes/core-engine/tasks.md
++++ b/openspec/changes/core-engine/tasks.md
+@@ -4,12 +4,15 @@
+ - [ ] 1.2 命令执行：异步 spawn、实时输出流、退出码、中止进程树【验证 S1、S11】
+ - [ ] 1.3 会话状态：工作目录与环境变量注入与保持【验证 S2】
+ - [ ] 1.4 编码适配：UTF-8 强制 + 5.1 GBK 兜底解码【验证 S4】
++- [ ] 1.5 历史写入旁路：内部调用（签名查询探测）不写历史、不进确认【验证 S13】
+ 
+ ## 2. 安全闸门
+ 
+ - [ ] 2.1 风险分级规则（删除、系统设置、网络下载等类别）、fail-safe 默认与复合命令取最高风险、分级 API【验证 S9、S10】
+ - [ ] 2.2 确认后执行路径与来源标记（AI/手输同规则）【验证 S8】
++- [ ] 2.3 分级类别后果文案模板（供确认弹窗取用）【验证 S14】
+ 
+ ## 3. 历史存储
+ 
+ - [ ] 3.1 SQLite 历史表、写入与最近记录查询 API【验证 S5】
++- [ ] 3.2 清空命令历史 API（全库范围、执行中写入按清空后保留）【验证 S12】
+diff --align-flow a/openspec/changes/ui-main/proposal.md b/openspec/changes/ui-main/proposal.md
+--- a/openspec/changes/ui-main/proposal.md
++++ b/openspec/changes/ui-main/proposal.md
+@@ -9,7 +9,7 @@
+ 
+ ## What Changes
+ 
+-- Slint 主窗口：输入区（中文与命令自适应）、命令卡片（命令代码块、逐段解释、风险标签、执行按钮）、输出区（流式、列表转表格）、历史侧栏。
++- Slint 主窗口：输入区（「AI 需求 / 命令」模式切换，按钮与快捷键，Enter 行为由模式决定）、命令卡片（命令代码块、逐段解释、风险标签、执行按钮）、输出区（流式、列表转表格）、历史侧栏。
+ - 智能命令提示弹出层：输入时展示本地候选（命令名 + 中文一句话说明 + 参数提示）。
+ - 多标签会话：新建/切换/关闭，各标签独立工作目录、历史与执行中任务。
+ - 诊断联动：执行失败自动展示诊断卡片；修复命令以新卡片呈现，需确认才执行。
+@@ -33,7 +33,7 @@
+ 
+ - 入口与前置：用户双击打开应用；首次启动先见引导（见 ui-setup），跳过即进入本地模式主界面。
+ - 主路径：
+-  1. 主窗口输入区：默认露出输入框、当前标签页标题、历史侧栏；输入中文时下方提示「Enter 交给 AI」；输入命令时弹出本地提示候选（命令名 + 中文一句话说明 + 参数提示，方向键可选，候选来自签名库、常用外部工具与历史）→ 按 Enter 或采纳候选；懂命令的用户直接输入完整命令按 Enter 直接执行（同走安全闸门）。
++  1. 主窗口输入区：默认露出输入框、当前标签页标题、历史侧栏与「AI 需求 / 命令」模式切换（按钮 + 快捷键）；默认「AI 需求」模式，下方提示「Enter 交给 AI」，中文需求按 Enter 交给 AI；切到「命令」模式后输入命令时弹出本地提示候选（命令名 + 中文一句话说明 + 参数提示，方向键可选，候选来自签名库、常用外部工具与历史），按 Enter 或采纳候选即直接执行（同走安全闸门，需确认及以上分级命令二次确认）。
+   2. AI 生成中：露出流式进度指示；完成后展示命令卡片（命令代码块、逐段中文解释、风险标签、「执行」按钮）。
+   3. 确认执行：点「执行」；「需确认/危险」命令弹红色二次确认（写明后果 + 「仍要执行/取消」，后果文案按本地安全闸门分级模板生成，不用模型文案）。
+   4. 输出区：流式显示执行输出，列表类输出尽量转表格；完成后命令进入本标签历史。
+diff --align-flow a/openspec/changes/ui-main/specs/main-window/spec.md b/openspec/changes/ui-main/specs/main-window/spec.md
+--- a/openspec/changes/ui-main/specs/main-window/spec.md
++++ b/openspec/changes/ui-main/specs/main-window/spec.md
+@@ -1,10 +1,10 @@
+ ## ADDED Requirements
+ 
+ ### Requirement: 中文需求生成卡片
+-界面 SHALL 在用户输入中文需求回车后，流式展示命令卡片，卡片包含命令代码块、逐段中文解释与风险标签。
++界面 SHALL 在「AI 需求」模式下把用户输入的中文需求回车后流式展示命令卡片，卡片包含命令代码块、逐段中文解释与风险标签。
+ 
+ #### Scenario: [S1] 中文需求展示命令卡片（验证：专项回归；触发：UI 主流程变更，发布前）
+-- **WHEN** 在输入区输入一条中文需求并回车（AI 可用）
++- **WHEN** 在「AI 需求」模式下输入一条中文需求并回车（AI 可用）
+ - **THEN** 界面出现命令卡片，包含命令、分段的中文解释和风险标签
+ 
+ ### Requirement: 确认执行与输出
+@@ -36,11 +36,15 @@
+ - **THEN** 输出停止更新并显示「已中止」标注
+ 
+ ### Requirement: 直接输入命令执行
+-界面 SHALL 支持直接输入命令回车后经安全闸门执行；危险命令弹红色二次确认。
++界面 SHALL 提供「AI 需求 / 命令」模式切换（按钮与快捷键），Enter 行为由当前模式决定；「命令」模式下输入命令回车后经安全闸门执行，需确认及以上分级命令弹红色二次确认、确认后才执行、取消不执行。
+ 
+ #### Scenario: [S9] 手输命令直接执行并走闸门（验证：专项回归；触发：UI 主流程变更）
+-- **WHEN** 在输入区分别直接输入一条普通命令和一条危险命令后回车
+-- **THEN** 普通命令直接执行并显示输出；危险命令弹出红色二次确认，确认后才执行
++- **WHEN** 在「命令」模式下分别输入一条普通命令、一条未收录的需确认命令和一条危险命令后回车
++- **THEN** 普通命令直接执行并显示输出；需确认命令与危险命令都弹出红色二次确认，确认后才执行、取消不执行
++
++#### Scenario: [S10] 模式切换决定 Enter 行为（验证：专项回归；触发：UI 主流程变更）
++- **WHEN** 分别在「AI 需求」模式回车一条中文需求、切到「命令」模式回车同一输入
++- **THEN** 「AI 需求」模式进入 AI 生成命令卡片，「命令」模式经安全闸门直接执行
+ 
+ ### Requirement: 断流恢复
+ 界面 SHALL 在 AI 流式生成中断时保留已收到的内容并提供重试入口。
+diff --align-flow a/openspec/changes/ui-main/tasks.md b/openspec/changes/ui-main/tasks.md
+--- a/openspec/changes/ui-main/tasks.md
++++ b/openspec/changes/ui-main/tasks.md
+@@ -6,8 +6,8 @@
+ ## 2. 命令卡片与执行
+ 
+ - [ ] 2.1 命令卡片组件（代码块、解释段落、风险标签、执行按钮）与流式生成状态【验证 S1】
+-- [ ] 2.2 执行确认（含危险命令二次确认弹窗、后果文案按闸门分级模板）与输出区流式渲染、表格化、停止入口【验证 S2、S8】
+-- [ ] 2.3 直接输入命令执行路径（回车执行、同走安全闸门）【验证 S9】
++- [ ] 2.2 执行确认（含需确认及以上分级命令二次确认弹窗、后果文案按闸门分级模板）与输出区流式渲染、表格化、停止入口【验证 S2、S8】
++- [ ] 2.3 输入区模式切换（AI 需求 / 命令）与命令模式执行路径（回车执行、同走安全闸门、需确认及以上二次确认）【验证 S9、S10】
+ 
+ ## 3. 提示与诊断
+ 
+diff --align-flow a/openspec/changes/ui-setup/design.md b/openspec/changes/ui-setup/design.md
+--- a/openspec/changes/ui-setup/design.md
++++ b/openspec/changes/ui-setup/design.md
+@@ -20,6 +20,7 @@
+ - provider 预设列表：DeepSeek、OpenAI 兼容（自定义 base URL）、Claude；「OpenAI 兼容」覆盖 Kimi/通义等。
+ - 连通测试调核心的最小对话请求，失败时按错误类别映射指引（key 无效 / 网络不通 / 代理不通）。
+ - 设置数据经核心存储（非 key 部分明文 JSON，key 部分走加密路径）。
++- 安装程序打包：工具链实现期从候选（Inno Setup / NSIS / WiX）选型，取舍看维护成本与中文安装界面支持；安装内容为应用本体与桌面快捷方式；卸载经系统控制面板移除全部安装文件（用户数据保留），与 proposal 打包条目、tasks 3.1 与 [S5] 安装验收对齐。
+ 
+ ## Risks / Trade-offs
+ 
+diff --align-flow a/openspec/changes/ui-setup/proposal.md b/openspec/changes/ui-setup/proposal.md
+--- a/openspec/changes/ui-setup/proposal.md
++++ b/openspec/changes/ui-setup/proposal.md
+@@ -1,7 +1,7 @@
+ 知识基线：docs/knowledge/product.md docs/knowledge/architecture.md
+ 意图批次：mvp-shell
+ 意图 issue：#1
+-依赖 change：core-ai core-engine
++依赖 change：core-ai core-engine ui-main
+ 
+ ## Why
+ 
+diff --align-flow a/openspec/changes/ui-setup/specs/settings-onboarding/spec.md b/openspec/changes/ui-setup/specs/settings-onboarding/spec.md
+--- a/openspec/changes/ui-setup/specs/settings-onboarding/spec.md
++++ b/openspec/changes/ui-setup/specs/settings-onboarding/spec.md
+@@ -25,8 +25,8 @@
+ 设置页的清空历史 SHALL 二次确认后执行：确认框写明只清命令历史、不可恢复，确认后清空并反馈结果。
+ 
+ #### Scenario: [S4] 清空历史二次确认（验证：专项回归；触发：设置流程变更）
+-- **WHEN** 在设置页点「清空历史」并在确认框点「确认」后再查命令历史；另一次点「取消」
+-- **THEN** 确认后历史被清空（不可再查到原记录），取消时不发生任何删除
++- **WHEN** 在设置页点「清空历史」并在确认框点「确认」后再查命令历史（含其他标签会话的记录）；另一次点「取消」
++- **THEN** 确认后在全部标签会话范围内都查询不到原记录，取消时不发生任何删除
+ 
+ ### Requirement: 安装程序
+ 交付产物 SHALL 为 Windows 安装程序：向导安装并在桌面创建快捷方式，安装后可双击启动应用。

@@ -1,0 +1,40 @@
+{
+  "baseline_cycle": 4,
+  "added": [
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-5.md"
+  ],
+  "deleted": [
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-5.md"
+  ],
+  "modified": [
+    "docs/qa/mvp-shell.md",
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-setup/proposal.md"
+  ],
+  "changed": [
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/4/issue-5.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-5.md",
+    "docs/qa/mvp-shell.md",
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-setup/proposal.md"
+  ],
+  "knowledge_changed": []
+}

@@ -1,0 +1,28 @@
+{
+  "reviewer": "intent-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "key 用 DPAPI 加密存储且不在界面层留存副本，凭据面持续存在"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "清空历史确认框写明只清命令历史且不可恢复"
+    },
+    {
+      "key": "external_exposure",
+      "evidence": "用户自配 key 与服务地址，使用 AI 时明文 key 会发送到该地址"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "AI 调用依赖 OpenAI 兼容接口与 Claude 的外部契约"
+    }
+  ],
+  "findings": []
+}

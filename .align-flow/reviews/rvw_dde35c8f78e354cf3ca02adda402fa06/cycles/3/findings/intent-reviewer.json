@@ -1,0 +1,75 @@
+{
+  "reviewer": "intent-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "irreversible_data",
+      "evidence": "设置页清空历史弹确认写明「只清命令历史、不可恢复」，本批新增验收「[S12] 清空后全库不可查」——涉及用户命令历史的不可逆批量删除"
+    },
+    {
+      "key": "auth",
+      "evidence": "降级触发清单把「认证失败」列为回落条件，设置页对 key 无效给「key 无效，去设置」指引——用户 key 凭据的状态与失败处理在本批材料内"
+    }
+  ],
+  "findings": [
+    {
+      "id": "I-1",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "contradiction",
+      "scope_suggestion": "in",
+      "evidence": [
+        {
+          "quote": "请求超时、服务端错误——凡 AI 调用失败均回落）时，中文需求自动回落本地速查库检索",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "AI 中途断流：卡片保留已收到的部分，展示「重试」按钮。",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "#### Scenario: [S5] 断流后可重试（验证：专项回归；触发：AI 交互流程变更）",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        },
+        {
+          "quote": "#### Scenario: [S7] AI 不可用时中文需求返回速查库结果（验证：基础回归）",
+          "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+        }
+      ],
+      "plain_title": "凡失败均回落与断流重试冲突",
+      "scenario": "用户在 AI 需求模式发送中文需求；AI 流式返回中途连接中断",
+      "consequence": "同一断流按新规则应自动回落速查库；ui-main 却要求保留部分卡片等待重试；S5 与回落规则必有一方验收失败",
+      "recommendation": "本批 core-ai 降级路径新增「凡 AI 调用失败均回落」，把已有专门分支的断流也卷入回落。建议把该句限定为未返回内容的调用失败，断流保留部分卡片走重试；或改为断流也回落并删 ui-main 重试分支，二选一并同步 S5 与 S7"
+    },
+    {
+      "id": "I-2",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "scope_suggestion": "in",
+      "evidence": [
+        {
+          "quote": "凡 AI 调用失败均回落）时，中文需求自动回落本地速查库检索",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "降级状态提示：未配 key 或断网时主界面明确标注本地模式与配置入口",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "未配 AI 或断网：输入中文需求 → 直接返回本地速查库结果并标注「本地模式」，附设置入口提示",
+          "source": "openspec/changes/ui-main/proposal.md"
+        }
+      ],
+      "plain_title": "本地模式标注未覆盖全部回落场景",
+      "scenario": "用户 key 有效但请求超时或服务端出错；中文需求自动回落速查库",
+      "consequence": "标注条文只列未配与断网；超时等回落无标注与设置入口，用户不知当前处于何种模式",
+      "recommendation": "随「凡 AI 调用失败均回落」把本地模式标注与设置入口的条件同步为任意回落场景；S3 场景按扩大后的条件验证"
+    }
+  ]
+}

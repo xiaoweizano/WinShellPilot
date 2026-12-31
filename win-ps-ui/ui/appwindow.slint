@@ -1,0 +1,1121 @@
+import { Button, ListView, ScrollView, LineEdit } from "std-widgets.slint";
+
+// ===== 数据结构 =====
+
+export struct SegmentData {
+    part: string,
+    explanation: string,
+}
+
+export enum DiagnosisKind {
+    normal,
+    unavailable,
+    interrupted,
+}
+
+export enum ModeKind {
+    ai,
+    command,
+}
+
+export enum CardStatusKind {
+    ready,
+    awaiting-confirmation,
+    executing,
+    succeeded,
+    failed,
+    aborted,
+    interrupted,
+}
+
+export struct CardData {
+    // 卡片 id（控制器全局自增，不是列表下标）：执行按钮回传它定位卡片
+    id: int,
+    command: string,
+    segments: [SegmentData],
+    risk-tags: [string],
+    status: CardStatusKind,
+    status-label: string,
+    local-mode: bool,
+    partial: string,
+}
+
+export struct HistoryData {
+    command: string,
+    detail: string,
+}
+
+export struct TableRowData {
+    cells: [string],
+}
+
+export enum OutputRowKind {
+    text,
+    table,
+}
+
+export struct OutputRowData {
+    kind: OutputRowKind,
+    text: string,
+    headers: [string],
+    rows: [TableRowData],
+}
+
+export struct SuggestionItemData {
+    text: string,
+    description: string,
+    detail: string,
+}
+
+export struct FixData {
+    command: string,
+    explanation: string,
+}
+
+export struct TabData {
+    title: string,
+    index: int,
+    active: bool,
+}
+
+// 设置/引导：provider 预设选项（来自核心预设列表）
+export struct ProviderOptionData {
+    id: string,
+    label: string,
+}
+
+// 引导步骤（S1）
+export enum OnboardingStepKind {
+    welcome,
+    configure,
+}
+
+// 共用的 AI 配置表单（设置页与引导配置步骤同一套控件）：provider 预设、key 掩码
+// 输入与脱敏状态、模型名、代理、主按钮与测试连接、连通测试结果与保存反馈。
+component AiConfigPanel inherits VerticalLayout {
+    in property <[ProviderOptionData]> providers;
+    // 选中服务商的显示名（来自核心预设 label，由绑定层计算）
+    in property <string> selected-provider-label;
+    // 是否显示「已选服务商」行（设置页显示；引导配置页不显示）
+    in property <bool> show-selected-provider;
+    // key 输入框（掩码显示；保存后清空，界面不保留副本）
+    in-out property <string> key-input;
+    in-out property <string> model-input;
+    in-out property <string> proxy-input;
+    // 自定义 base URL（仅「OpenAI 兼容（自定义 base URL）」预设用）
+    in-out property <string> base-url-input;
+    // 已保存 key 的脱敏状态（已配置 / 未配置）
+    in property <string> key-status;
+    // 主操作按钮文案（设置页「保存」/ 引导配置页「保存并进入」）
+    in property <string> primary-label;
+    // 连通测试结果（S2）：摘要、失败指引与详情、是否通过（界面配色）
+    in property <string> connection-summary;
+    in property <string> connection-detail;
+    in property <bool> connection-passed;
+    // 保存/校验反馈文本
+    in property <string> feedback;
+    in property <color> feedback-color: #166534;
+
+    callback select-provider(string);
+    callback key-edited(string);
+    callback model-edited(string);
+    callback proxy-edited(string);
+    callback base-url-edited(string);
+    callback primary-clicked();
+    callback test-connection();
+
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: "服务商";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        for p in root.providers: Button {
+            text: p.label;
+            clicked => { root.select-provider(p.id); }
+        }
+    }
+    if root.show-selected-provider: Text {
+        text: "已选服务商：" + root.selected-provider-label;
+        font-size: 11px;
+        color: #1f2937;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "API Key";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        key-input := LineEdit {
+            input-type: InputType.password;
+            placeholder-text: "输入 API key（加密保存在本机）";
+            text <=> root.key-input;
+            edited(text) => { root.key-edited(text); }
+        }
+    }
+    key-status-label := Text {
+        text: "key 状态：" + root.key-status;
+        font-size: 11px;
+        color: #6b7280;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "模型名";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        model-input := LineEdit {
+            placeholder-text: "可选；留空用预设默认模型";
+            text <=> root.model-input;
+            edited(text) => { root.model-edited(text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "代理地址";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        proxy-input := LineEdit {
+            placeholder-text: "可选；如 http://127.0.0.1:7890";
+            text <=> root.proxy-input;
+            edited(text) => { root.proxy-edited(text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "Base URL";
+            font-size: 12px;
+            color: #555;
+            vertical-alignment: center;
+        }
+        base-url-input := LineEdit {
+            placeholder-text: "可选；仅 OpenAI 兼容自定义（如 https://api.example.com/v1）";
+            text <=> root.base-url-input;
+            edited(text) => { root.base-url-edited(text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        primary-button := Button {
+            text: root.primary-label;
+            clicked => { root.primary-clicked(); }
+        }
+        test-connection-button := Button {
+            text: "测试连接";
+            clicked => { root.test-connection(); }
+        }
+    }
+    connection-summary-label := Text {
+        visible: root.connection-summary != "";
+        text: root.connection-summary;
+        font-size: 12px;
+        font-weight: 700;
+        color: root.connection-passed ? #166534 : #b91c1c;
+        wrap: word-wrap;
+    }
+    connection-detail-label := Text {
+        visible: root.connection-detail != "";
+        text: root.connection-detail;
+        font-size: 11px;
+        color: #6b7280;
+        wrap: word-wrap;
+    }
+    feedback-label := Text {
+        visible: root.feedback != "";
+        text: root.feedback;
+        font-size: 11px;
+        color: root.feedback-color;
+    }
+}
+
+// ===== 主窗口骨架（任务 1.1：输入区、输出区、卡片容器、历史侧栏布局） =====
+
+export component AppWindow inherits Window {
+    title: "WinShellPilot";
+    preferred-width: 960px;
+    preferred-height: 640px;
+    background: #f4f4f4;
+    // 初始焦点交给输入框（启动后可直接打字；快捷键也由输入框接管）
+    forward-focus: input-field;
+
+    in property <[CardData]> cards;
+    in property <[string]> output-lines;
+    in property <[OutputRowData]> output-rows;
+    in property <string> output-phase;
+    in property <bool> executing;
+    in property <[HistoryData]> history-entries;
+    in property <bool> command-mode;
+    in-out property <string> input-text;
+    in property <string> mode-hint;
+    in property <string> local-mode-label;
+    // 主界面本地模式标注与配置入口（S3：未配置 key 或 AI 不可用）
+    in property <bool> local-mode-visible;
+    in property <string> local-mode-hint;
+    // 界面提示（AI 生成未命中/解析失败、key 无效等可见反馈；空串不显示）
+    in property <string> notice;
+    // 「key 无效，去设置」提示附可点击的配置入口（proposal）
+    in property <bool> notice-settings-visible;
+    in property <bool> confirm-visible;
+    in property <string> confirm-consequence;
+    in property <string> confirm-risk-label;
+    in property <[SuggestionItemData]> suggestions;
+    in property <int> suggestion-index;
+    in property <bool> suggestions-visible;
+    in property <string> diagnosis-cause;
+    in property <string> diagnosis-suggestion;
+    in property <DiagnosisKind> diagnosis-kind;
+    in property <bool> diagnosis-visible;
+    in property <[FixData]> diagnosis-fixes;
+    in property <[TabData]> tabs;
+    in property <int> pending-close-tab-index;
+
+    callback submit-input();
+    callback toggle-mode();
+    callback select-mode(ModeKind);
+    callback suggestion-move(int);
+    callback execute-card(int);
+    callback stop-execution();
+    callback confirm-execute();
+    callback cancel-execute();
+    callback input-edited(string);
+    callback suggestion-select(int);
+    callback execute-fix(int);
+    callback retry-generation();
+    callback retry-diagnosis();
+    callback select-tab(int);
+    callback new-tab();
+    callback close-tab(int);
+    callback confirm-close(bool);
+    callback onboarding-configure();
+    callback onboarding-skip();
+    callback onboarding-finish();
+    callback settings-select-provider(string);
+    callback settings-key-edited(string);
+    callback settings-model-edited(string);
+    callback settings-proxy-edited(string);
+    callback settings-base-url-edited(string);
+    callback open-settings();
+    callback close-settings();
+    callback settings-save();
+    callback settings-test-connection();
+    callback request-clear-history();
+    callback confirm-clear-history(bool);
+
+    in property <string> generating-hint;
+
+    // ===== 首次启动引导与 AI 配置表单（ui-setup：S1） =====
+    in property <bool> onboarding-visible;
+    in property <OnboardingStepKind> onboarding-step;
+    in property <string> product-tagline;
+    in property <string> onboarding-skip-hint;
+    in property <[ProviderOptionData]> providers;
+    in property <string> selected-provider;
+    // 选中服务商的显示名（来自核心预设 label，由绑定层计算）
+    in property <string> selected-provider-label;
+    // key 输入框（掩码显示；保存后清空，界面不保留副本）
+    in-out property <string> key-input;
+    in-out property <string> model-input;
+    in-out property <string> proxy-input;
+    // 自定义 base URL（仅「OpenAI 兼容（自定义 base URL）」预设用）
+    in-out property <string> base-url-input;
+    // 已保存 key 的脱敏状态（已配置 / 未配置）
+    in property <string> key-status;
+    // 保存/校验反馈文本
+    in property <string> settings-feedback;
+    // 设置页可见（主窗口内的全屏状态，S2–S4）
+    in property <bool> settings-visible;
+    // 连通测试结果（S2）：摘要（「✓ 测试通过」/「测试失败：key 无效」等）、
+    // 失败指引与详情（含实际请求地址）、是否通过（界面配色）
+    in property <string> connection-summary;
+    in property <string> connection-detail;
+    in property <bool> connection-passed;
+    // 清空历史二次确认框（S4：写明只清命令历史、不可恢复）
+    in property <bool> clear-history-confirm-visible;
+    in property <string> clear-history-confirm-title;
+    in property <string> clear-history-confirm-text;
+
+    VerticalLayout {
+        // 标签栏（S6/S7：多标签会话；关闭执行中标签需确认）
+        HorizontalLayout {
+            height: 32px;
+            spacing: 4px;
+            padding: 4px;
+            alignment: start;
+            for tab in tabs: Rectangle {
+                width: 110px;
+                background: tab.active ? #dbeafe : #e5e7eb;
+                border-radius: 4px;
+                TouchArea {
+                    clicked => { root.select-tab(tab.index); }
+                }
+                Text {
+                    text: tab.title;
+                    font-size: 11px;
+                    color: #1f2937;
+                    x: 8px;
+                    width: parent.width - 26px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle {
+                    x: parent.width - 18px;
+                    y: 5px;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 3px;
+                    Text {
+                        text: "×";
+                        font-size: 11px;
+                        color: #6b7280;
+                        height: parent.height;
+                        horizontal-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => { root.close-tab(tab.index); }
+                    }
+                }
+            }
+            Rectangle { }
+            Button {
+                text: "+ 新标签";
+                clicked => { root.new-tab(); }
+            }
+            // 设置入口（S2/S3：始终可达，点击打开设置页）
+            settings-entry-button := Button {
+                text: "设置";
+                clicked => { root.open-settings(); }
+            }
+        }
+        // 本地模式降级标注与配置入口（S3）：未配置 key 或 AI 不可用时显示；
+        // 「去设置」配置入口可点击进入设置页
+        Rectangle {
+            visible: root.local-mode-visible;
+            height: 32px;
+            background: #fef3c7;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Text {
+                    text: root.local-mode-label;
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: #92400e;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.local-mode-hint;
+                    font-size: 11px;
+                    color: #92400e;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { }
+                local-mode-settings-button := Button {
+                    text: "去设置";
+                    clicked => { root.open-settings(); }
+                }
+            }
+        }
+        HorizontalLayout {
+            // 左主区
+            VerticalLayout {
+                // 卡片容器
+                Rectangle {
+                    background: #fafafa;
+                    VerticalLayout {
+                        alignment: start;
+                        ListView {
+                            for card[i] in cards: Rectangle {
+                                background: white;
+                                border-radius: 6px;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+                                    // 风险标签行（AI 模型标签或本地分级标签）
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        alignment: start;
+                                        for tag in card.risk-tags: Rectangle {
+                                            border-radius: 4px;
+                                            background: tag == "危险" ? #fee2e2 : (tag == "需确认" ? #fef3c7 : #dcfce7);
+                                            width: 44px;
+                                            height: 20px;
+                                            Text {
+                                                text: tag;
+                                                font-size: 10px;
+                                                color: tag == "危险" ? #b91c1c : (tag == "需确认" ? #92400e : #166534);
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Text {
+                                            visible: card.local-mode;
+                                            text: root.local-mode-label;
+                                            font-size: 10px;
+                                            color: #6b7280;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: card.status-label;
+                                            font-size: 10px;
+                                            color: #6b7280;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    // 命令代码块
+                                    Rectangle {
+                                        background: #1f2937;
+                                        border-radius: 4px;
+                                        HorizontalLayout {
+                                            padding: 8px;
+                                            Text {
+                                                text: card.command;
+                                                color: #f9fafb;
+                                                font-family: "Consolas";
+                                                font-size: 13px;
+                                                wrap: word-wrap;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    // AI 断流保留的已收内容（生成中断时展示，S5）
+                                    Text {
+                                        visible: card.partial != "";
+                                        text: "已收到部分内容：" + card.partial;
+                                        font-family: "Consolas";
+                                        font-size: 11px;
+                                        color: #92400e;
+                                        wrap: word-wrap;
+                                    }
+                                    // 断流重试入口（S5）：移除旧卡片、用原始需求重发
+                                    HorizontalLayout {
+                                        visible: card.partial != "";
+                                        alignment: start;
+                                        Button {
+                                            text: "重试";
+                                            clicked => { root.retry-generation(); }
+                                        }
+                                    }
+                                    // 逐段中文解释
+                                    for seg in card.segments: HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            text: seg.part;
+                                            font-family: "Consolas";
+                                            font-size: 12px;
+                                            color: #374151;
+                                            vertical-alignment: top;
+                                        }
+                                        Text {
+                                            text: seg.explanation;
+                                            font-size: 12px;
+                                            color: #6b7280;
+                                            wrap: word-wrap;
+                                            vertical-alignment: top;
+                                        }
+                                    }
+                                    // 执行按钮
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        Button {
+                                            text: "执行";
+                                            enabled: card.status == CardStatusKind.ready || card.status == CardStatusKind.failed || card.status == CardStatusKind.aborted;
+                                            clicked => { root.execute-card(card.id); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // AI 生成中：流式进度指示
+                        Text {
+                            visible: root.generating-hint != "";
+                            text: root.generating-hint;
+                            font-size: 11px;
+                            color: #666;
+                        }
+                        // 界面提示（AI 生成未命中/解析失败、key 无效等反馈）
+                        notice-text := Text {
+                            visible: root.notice != "";
+                            text: root.notice;
+                            font-size: 11px;
+                            color: #b91c1c;
+                            wrap: word-wrap;
+                        }
+                        // key 无效回落时的可点击「去设置」入口（proposal）
+                        notice-settings-button := Button {
+                            visible: root.notice-settings-visible;
+                            text: "去设置";
+                            clicked => { root.open-settings(); }
+                        }
+                        // 失败诊断（S4/S11）：本地秒级优先；AI 不可用显示提示
+                        Rectangle {
+                            visible: root.diagnosis-visible;
+                            background: #fff7ed;
+                            border-width: 1px;
+                            border-color: #f59e0b;
+                            border-radius: 6px;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 4px;
+                                // 诊断标题行：AI 诊断不可用时提供可点击的设置入口
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    Text {
+                                        text: root.diagnosis-kind == DiagnosisKind.unavailable ? "AI 诊断不可用（可在设置中检查 API 配置）" : (root.diagnosis-kind == DiagnosisKind.interrupted ? "AI 诊断流式中断" : "失败原因");
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        color: root.diagnosis-kind == DiagnosisKind.unavailable ? #92400e : #b91c1c;
+                                        vertical-alignment: center;
+                                    }
+                                    diagnosis-settings-button := Button {
+                                        visible: root.diagnosis-kind == DiagnosisKind.unavailable;
+                                        text: "去设置";
+                                        clicked => { root.open-settings(); }
+                                    }
+                                }
+                                Text {
+                                    text: root.diagnosis-cause;
+                                    font-size: 12px;
+                                    color: #1f2937;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    visible: root.diagnosis-suggestion != "";
+                                    text: root.diagnosis-suggestion;
+                                    font-size: 11px;
+                                    color: #6b7280;
+                                    wrap: word-wrap;
+                                }
+                                // 诊断流式中断的重试入口（P1-10：同命令卡片断流口径）
+                                HorizontalLayout {
+                                    visible: root.diagnosis-kind == DiagnosisKind.interrupted;
+                                    alignment: start;
+                                    diagnosis-retry-button := Button {
+                                        text: "重试";
+                                        clicked => { root.retry-diagnosis(); }
+                                    }
+                                }
+                                // 修复命令待确认卡片：不自动执行，点击后同走闸门
+                                for fix[i] in diagnosis-fixes: HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        background: #fef3c7;
+                                        border-radius: 4px;
+                                        HorizontalLayout {
+                                            padding: 4px;
+                                            spacing: 8px;
+                                            Text {
+                                                text: fix.command;
+                                                font-family: "Consolas";
+                                                font-size: 12px;
+                                                color: #92400e;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: fix.explanation;
+                                                font-size: 11px;
+                                                color: #6b7280;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                    Button {
+                                        text: "执行修复";
+                                        clicked => { root.execute-fix(i); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // 输出区
+                Rectangle {
+                    height: 220px;
+                    background: #1e1e1e;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: root.output-phase;
+                                font-size: 11px;
+                                color: #bbb;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { }
+                            // 停止入口（S8）：执行中可见
+                            Button {
+                                visible: root.executing;
+                                text: "停止";
+                                clicked => { root.stop-execution(); }
+                            }
+                        }
+                        ScrollView {
+                            VerticalLayout {
+                                alignment: start;
+                                // 完成后：表格化渲染行（文本行 + 表格块）
+                                for r in output-rows: VerticalLayout {
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        visible: r.kind == OutputRowKind.table;
+                                        spacing: 16px;
+                                        for h in r.headers: Text {
+                                            text: h;
+                                            font-family: "Consolas";
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            color: #eee;
+                                        }
+                                    }
+                                    for row in r.rows: HorizontalLayout {
+                                        visible: r.kind == OutputRowKind.table;
+                                        spacing: 16px;
+                                        for cell in row.cells: Text {
+                                            text: cell;
+                                            font-family: "Consolas";
+                                            font-size: 12px;
+                                            color: #ccc;
+                                        }
+                                    }
+                                    Text {
+                                        visible: r.kind != OutputRowKind.table;
+                                        text: r.text;
+                                        font-family: "Consolas";
+                                        font-size: 12px;
+                                        color: #d4d4d4;
+                                        wrap: no-wrap;
+                                    }
+                                }
+                                // 流式期间：原始输出行（完成后已有表格化渲染行，不再重复渲染原始行）
+                                for line in output-lines: Text {
+                                    visible: output-rows.length == 0;
+                                    text: line;
+                                    font-family: "Consolas";
+                                    font-size: 12px;
+                                    color: #d4d4d4;
+                                    wrap: no-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+                // 输入区
+                Rectangle {
+                    height: 72px;
+                    background: white;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            mode-ai-button := Button {
+                                text: root.command-mode ? "AI 需求" : "● AI 需求";
+                                clicked => { root.select-mode(ModeKind.ai); }
+                            }
+                            mode-command-button := Button {
+                                text: root.command-mode ? "● 命令" : "命令";
+                                clicked => { root.select-mode(ModeKind.command); }
+                            }
+                            Text {
+                                text: root.mode-hint;
+                                color: #888;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        input-field := LineEdit {
+                            text <=> root.input-text;
+                            placeholder-text: root.command-mode ? "输入命令，Enter 执行" : "用中文描述你想做的事";
+                            accepted => { root.submit-input(); }
+                            edited(text) => { root.input-edited(text); }
+                            // 输入框持有焦点时的按键：Ctrl+M 切模式；候选可见时方向键选候选
+                            key-pressed(e) => {
+                                if (e.modifiers.control && e.text == "m") {
+                                    root.toggle-mode();
+                                    accept
+                                } else if (e.text == Key.UpArrow && root.suggestions-visible && root.suggestions.length > 0) {
+                                    root.suggestion-move(-1);
+                                    accept
+                                } else if (e.text == Key.DownArrow && root.suggestions-visible && root.suggestions.length > 0) {
+                                    root.suggestion-move(1);
+                                    accept
+                                } else {
+                                    reject
+                                }
+                            }
+                        }
+                    }
+                    // 智能提示弹出层（命令模式输入前缀时，向上弹出）
+                    Rectangle {
+                        visible: root.suggestions-visible && root.suggestions.length > 0;
+                        x: 8px;
+                        y: -min(root.suggestions.length * 30px + 8px, 224px);
+                        width: parent.width - 16px;
+                        height: min(root.suggestions.length * 30px + 8px, 224px);
+                        background: white;
+                        border-width: 1px;
+                        border-color: #ccc;
+                        border-radius: 6px;
+                        clip: false;
+                        ListView {
+                            for item[i] in suggestions: Rectangle {
+                                height: 30px;
+                                background: i == root.suggestion-index ? #dbeafe : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: item.text;
+                                        font-family: "Consolas";
+                                        font-size: 12px;
+                                        color: #111;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: item.description;
+                                        font-size: 11px;
+                                        color: #6b7280;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        visible: item.detail != "";
+                                        text: item.detail;
+                                        font-family: "Consolas";
+                                        font-size: 10px;
+                                        color: #9ca3af;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                TouchArea {
+                                    clicked => { root.suggestion-select(i); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // 历史侧栏
+            Rectangle {
+                width: 220px;
+                background: #ececec;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    Text {
+                        text: "历史";
+                        font-size: 12px;
+                        color: #555;
+                    }
+                    ListView {
+                        for entry in history-entries: Rectangle {
+                            height: 30px;
+                            VerticalLayout {
+                                Text {
+                                    text: entry.command;
+                                    font-size: 11px;
+                                    font-family: "Consolas";
+                                    color: #333;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 二次确认弹窗（需确认及以上分级命令；后果文案来自闸门分级固定模板）
+    Rectangle {
+        visible: root.confirm-visible;
+        background: #00000066;
+        Rectangle {
+            width: 420px;
+            height: 190px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "确认执行";
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #b91c1c;
+                }
+                Text {
+                    text: root.confirm-consequence;
+                    font-size: 12px;
+                    color: #333;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.confirm-risk-label;
+                    font-size: 11px;
+                    color: #b91c1c;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "仍要执行"; clicked => { root.confirm-execute(); } }
+                    Button { text: "取消"; clicked => { root.cancel-execute(); } }
+                }
+            }
+        }
+    }
+
+    // 标签关闭确认（S7：关闭执行中标签需确认，中止后历史以已中止记录）
+    Rectangle {
+        visible: root.pending-close-tab-index >= 0;
+        background: #00000066;
+        Rectangle {
+            width: 380px;
+            height: 150px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "确认关闭标签";
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: "该标签还有正在执行的命令，关闭将中止执行（历史记录为已中止）。";
+                    font-size: 12px;
+                    color: #555;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "中止并关闭"; clicked => { root.confirm-close(true); } }
+                    Button { text: "取消"; clicked => { root.confirm-close(false); } }
+                }
+            }
+        }
+    }
+
+    // 设置页：全屏状态（S2–S4）：AI 配置表单（provider 预设、key 掩码输入、
+    // 模型名、代理）、脱敏 key 状态与保存
+    if root.settings-visible: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #f4f4f4;
+        settings-page := Rectangle {
+            width: parent.width;
+            height: parent.height;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "设置";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: #111;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { }
+                    close-settings-button := Button {
+                        text: "返回主界面";
+                        clicked => { root.close-settings(); }
+                    }
+                }
+                Text {
+                    text: "AI 配置";
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #374151;
+                }
+                settings-form := AiConfigPanel {
+                    spacing: 10px;
+                    providers: root.providers;
+                    selected-provider-label: root.selected-provider-label;
+                    show-selected-provider: true;
+                    key-input <=> root.key-input;
+                    model-input <=> root.model-input;
+                    proxy-input <=> root.proxy-input;
+                    base-url-input <=> root.base-url-input;
+                    key-status: root.key-status;
+                    primary-label: "保存";
+                    connection-summary: root.connection-summary;
+                    connection-detail: root.connection-detail;
+                    connection-passed: root.connection-passed;
+                    feedback: root.settings-feedback;
+                    select-provider(id) => { root.settings-select-provider(id); }
+                    key-edited(text) => { root.settings-key-edited(text); }
+                    model-edited(text) => { root.settings-model-edited(text); }
+                    proxy-edited(text) => { root.settings-proxy-edited(text); }
+                    base-url-edited(text) => { root.settings-base-url-edited(text); }
+                    primary-clicked => { root.settings-save(); }
+                    test-connection => { root.settings-test-connection(); }
+                }
+                // 数据：清空历史（S4，二次确认后执行并反馈）
+                Text {
+                    text: "数据";
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #374151;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    clear-history-button := Button {
+                        text: "清空历史";
+                        clicked => { root.request-clear-history(); }
+                    }
+                    Text {
+                        text: "清除全部标签会话的命令历史（需二次确认，不可恢复）。";
+                        font-size: 11px;
+                        color: #6b7280;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // 清空历史二次确认框（S4）：写明只清命令历史、不可恢复；确认后才清空
+    Rectangle {
+        visible: root.clear-history-confirm-visible;
+        background: #00000066;
+        clear-history-confirm-dialog := Rectangle {
+            width: 420px;
+            height: 170px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: root.clear-history-confirm-title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: root.clear-history-confirm-text;
+                    font-size: 12px;
+                    color: #333;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    clear-history-confirm-button := Button {
+                        text: "确认";
+                        clicked => { root.confirm-clear-history(true); }
+                    }
+                    clear-history-cancel-button := Button {
+                        text: "取消";
+                        clicked => { root.confirm-clear-history(false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // 首次启动引导：全屏遮罩状态（S1；非独立窗口）
+    if root.onboarding-visible: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #00000099;
+        onboarding-mask := Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 560px;
+            height: 380px;
+            background: white;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text {
+                    text: "欢迎使用 WinShellPilot";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: #111;
+                }
+                Text {
+                    text: root.product-tagline;
+                    font-size: 13px;
+                    color: #374151;
+                    wrap: word-wrap;
+                }
+                if root.onboarding-step == OnboardingStepKind.welcome: VerticalLayout {
+                    spacing: 12px;
+                    onboarding-skip-hint := Text {
+                        text: root.onboarding-skip-hint;
+                        font-size: 12px;
+                        color: #6b7280;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        onboarding-configure-button := Button {
+                            text: "配置 AI";
+                            clicked => { root.onboarding-configure(); }
+                        }
+                        onboarding-skip-button := Button {
+                            text: "先不配置，直接使用";
+                            clicked => { root.onboarding-skip(); }
+                        }
+                    }
+                }
+                if root.onboarding-step == OnboardingStepKind.configure: VerticalLayout {
+                    spacing: 8px;
+                    onboarding-form := AiConfigPanel {
+                        spacing: 8px;
+                        providers: root.providers;
+                        selected-provider-label: root.selected-provider-label;
+                        show-selected-provider: false;
+                        key-input <=> root.key-input;
+                        model-input <=> root.model-input;
+                        proxy-input <=> root.proxy-input;
+                        base-url-input <=> root.base-url-input;
+                        key-status: root.key-status;
+                        primary-label: "保存并进入";
+                        connection-summary: root.connection-summary;
+                        connection-detail: root.connection-detail;
+                        connection-passed: root.connection-passed;
+                        feedback: root.settings-feedback;
+                        feedback-color: #b91c1c;
+                        select-provider(id) => { root.settings-select-provider(id); }
+                        key-edited(text) => { root.settings-key-edited(text); }
+                        model-edited(text) => { root.settings-model-edited(text); }
+                        proxy-edited(text) => { root.settings-proxy-edited(text); }
+                        base-url-edited(text) => { root.settings-base-url-edited(text); }
+                        primary-clicked => { root.onboarding-finish(); }
+                        test-connection => { root.settings-test-connection(); }
+                    }
+                }
+            }
+        }
+    }
+}

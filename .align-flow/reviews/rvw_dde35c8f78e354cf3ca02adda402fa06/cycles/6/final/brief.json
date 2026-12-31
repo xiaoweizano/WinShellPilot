@@ -1,0 +1,683 @@
+{
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 6,
+  "adversarial_mode": "auto",
+  "expected_reviewers": [
+    "intent-reviewer",
+    "solution-reviewer",
+    "adversarial-reviewer"
+  ],
+  "absent_reviewers": [],
+  "absence_reasons": {},
+  "optional_reviewers": [],
+  "unexpected_adversarial_artifact": false,
+  "intent_reviewer_skipped": false,
+  "risk_signals": [
+    {
+      "reviewer": "intent-reviewer",
+      "key": "auth",
+      "evidence": "用户材料意图 issue User Story 9「API key 加密保存且不在界面层留存副本」与 docs/knowledge/architecture.md「AI key 用 DPAPI 加密存本地」条款涉及凭据的加密存储与使用"
+    },
+    {
+      "reviewer": "intent-reviewer",
+      "key": "irreversible_data",
+      "evidence": "用户材料 ui-setup proposal「清空历史按钮（点击后弹确认框，写明只清命令历史、不可恢复，确认后才清空并反馈）」涉及不可恢复的批量数据删除"
+    },
+    {
+      "reviewer": "intent-reviewer",
+      "key": "cross_system_contract",
+      "evidence": "用户材料 core-ai proposal「provider 抽象（OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT，另支持 Claude）」依赖外部 AI 服务的接口契约"
+    },
+    {
+      "reviewer": "solution-reviewer",
+      "key": "auth",
+      "evidence": "本批核心材料围绕 API key 的生命周期：core-ai proposal「key 管理：Windows DPAPI 加密存储，明文不落盘」，ui-setup 引导与设置页是 key 的输入与保存入口，key 失效属降级触发场景。"
+    },
+    {
+      "reviewer": "solution-reviewer",
+      "key": "irreversible_data",
+      "evidence": "设置页清空历史确认框写明「不可恢复」，core-engine S12 清空后全库不可查；删除类命令经安全闸门二次确认（product.md 安全底线：跨变更不变量）。"
+    }
+  ],
+  "review_mode": "delta",
+  "baseline_cycle": 5,
+  "changed_files": [
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/5/issue-5.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-2.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-3.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-4.md",
+    ".align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-5.md",
+    "openspec/changes/core-ai/proposal.md",
+    "openspec/changes/ui-main/proposal.md",
+    "openspec/changes/ui-main/specs/main-window/spec.md",
+    "openspec/changes/ui-main/tasks.md",
+    "openspec/changes/ui-setup/design.md",
+    "openspec/changes/ui-setup/tasks.md"
+  ],
+  "ledger": [
+    {
+      "topic_id": "T1",
+      "title": "清空历史：无确认、无验收、依赖未声明",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T2",
+      "title": "key 不进 UI 内存与 key 输入框矛盾",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-2"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T3",
+      "title": "安装与分发形式没有着落",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T4",
+      "title": "智能提示数据源只落了签名库",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T5",
+      "title": "设置数据存储无归属",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T6",
+      "title": "未识别命令的默认分级未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T7",
+      "title": "key 无效时不回落本地速查库",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-4"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T8",
+      "title": "分层诊断路由无条文与任务",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T9",
+      "title": "中止执行无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T10",
+      "title": "签名查询执行与编码归属未写明",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-5"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T11",
+      "title": "pwsh 探测到但启动失败无回退",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T12",
+      "title": "会话状态捕获机制未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T13",
+      "title": "手输命令执行路径无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T14",
+      "title": "二次确认弹窗后果文案来源未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-10"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T15",
+      "title": "「默认接入」与 BYOK 自配 key 的说法冲突",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T16",
+      "title": "自填 base URL 无 key 外发警告",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-9"
+      ],
+      "note": "另开新意图：base URL 输入处明示「保存后 key 将发送至该地址」，并对非 https 地址给出提示"
+    },
+    {
+      "topic_id": "T17",
+      "title": "「已中止」未说明可能已部分执行",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-4"
+      ],
+      "note": "另开新意图：「已中止」标注补充「命令可能已部分执行」的提示与结果检查引导"
+    },
+    {
+      "topic_id": "T18",
+      "title": "Enter 交给 AI 还是执行无判别规则",
+      "disposition": "ruled",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "note": "B"
+    },
+    {
+      "topic_id": "T19",
+      "title": "手输需确认命令缺确认衔接",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-11"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T20",
+      "title": "清空历史的上游契约未定义",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-13",
+        "S-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T21",
+      "title": "签名查询内部执行污染用户历史",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-14"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T22",
+      "title": "ui-setup 依赖行漏了 ui-main",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T23",
+      "title": "确认弹窗后果文案闸门无条文",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T24",
+      "title": "安装程序打包缺 design 决定",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-9"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T25",
+      "title": "中止命令致会话状态变化丢失",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-15"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T26",
+      "title": "AI 降级触发清单漏超时等服务端失败",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-16"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T27",
+      "title": "第一版范围枚举漏安装程序打包",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "I-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T28",
+      "title": "AI 回答中途断流时：是回落本地速查库，还是保留已生成内容等待重试？",
+      "disposition": "out_of_scope",
+      "first_cycle": 3,
+      "last_cycle": 4,
+      "finding_ids": [
+        "A-17",
+        "I-1",
+        "S-13",
+        "A-19"
+      ],
+      "note": "另开新意图：在 core-ai 的 local-knowledge spec 速查库兜底条文明确「连接建立后未收到任何增量即断开」的归属（按尚未产生内容处理走回落速查库，或先走断流重试、连续若干次仍无增量再回落），并同步 ui-main 断流条目"
+    },
+    {
+      "topic_id": "T29",
+      "title": "「需确认」级命令在卡片上点击执行时：还要不要弹二次确认？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-11"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T30",
+      "title": "在候选列表里选中一条命令：是直接执行，还是先补全到输入框？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-12"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T31",
+      "title": "本地模式标注未覆盖全部回落场景",
+      "disposition": "adopted",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "I-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T32",
+      "title": "卸载验证并入 Q5 但清单无此内容",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "S-14",
+        "A-18"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    },
+    {
+      "topic_id": "T33",
+      "title": "诊断的 AI 兜底失败时界面行为无条文",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    },
+    {
+      "topic_id": "T34",
+      "title": "诊断流式中断后行为无条文",
+      "disposition": "ruled",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "I-7"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T35",
+      "title": "兜底失败展示「不可用」提示的新条文，与「失败必出诊断卡片」的验收要求互相冲突",
+      "disposition": "adopted",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "S-15",
+        "A-21"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T36",
+      "title": "卸载承诺保留历史、设置与加密 key，但用户数据放在磁盘哪里从未决定",
+      "disposition": "adopted",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "S-16",
+        "A-20"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T37",
+      "title": "需确认级二次确认无自动化场景",
+      "disposition": "out_of_scope",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "I-8"
+      ],
+      "note": "转给 core-engine 与 ui-main：补「需确认及以上分级命令二次确认」的自动化场景"
+    }
+  ],
+  "trend": [
+    {
+      "cycle": 1,
+      "blocking_questions": 4,
+      "mainline_questions": 4,
+      "recommended": 11,
+      "new_topics": 17
+    },
+    {
+      "cycle": 2,
+      "blocking_questions": 1,
+      "mainline_questions": 1,
+      "recommended": 9,
+      "new_topics": 10
+    },
+    {
+      "cycle": 3,
+      "blocking_questions": 3,
+      "mainline_questions": 2,
+      "recommended": 1,
+      "new_topics": 4
+    },
+    {
+      "cycle": 4,
+      "blocking_questions": 0,
+      "mainline_questions": 0,
+      "recommended": 3,
+      "new_topics": 2
+    },
+    {
+      "cycle": 5,
+      "blocking_questions": 1,
+      "mainline_questions": 0,
+      "recommended": 2,
+      "new_topics": 4
+    }
+  ],
+  "k_focus_mode": "diff",
+  "structure_clues": {
+    "states": [
+      {
+        "name": "会话状态（工作目录与环境变量）",
+        "owners": [
+          "openspec/changes/core-engine/design.md"
+        ]
+      },
+      {
+        "name": "命令历史（SQLite 库结构与文件位置）",
+        "owners": [
+          "openspec/changes/core-engine/design.md",
+          "openspec/changes/ui-setup/design.md"
+        ]
+      },
+      {
+        "name": "设置数据与加密 key 文件",
+        "owners": [
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/ui-setup/design.md"
+        ]
+      },
+      {
+        "name": "AI 降级触发与本地模式口径",
+        "owners": [
+          "openspec/changes/core-ai/specs/local-knowledge/spec.md",
+          "openspec/changes/ui-setup/proposal.md",
+          "openspec/changes/ui-main/proposal.md"
+        ]
+      },
+      {
+        "name": "流式中断口径（保留已收内容加重试）",
+        "owners": [
+          "openspec/changes/core-ai/proposal.md",
+          "openspec/changes/ui-main/specs/main-window/spec.md"
+        ]
+      }
+    ],
+    "signals": []
+  },
+  "findings": [
+    {
+      "id": "S-17",
+      "reviewer": "solution-reviewer",
+      "kind": "gap",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "plain_title": "用户数据目录决定缺核心侧落地任务",
+      "has_fix": false,
+      "verified_by": "code",
+      "members": [
+        "core-ai",
+        "core-engine",
+        "ui-setup"
+      ],
+      "sources": [
+        "openspec/changes/core-ai/design.md",
+        "openspec/changes/core-ai/tasks.md",
+        "openspec/changes/core-engine/design.md",
+        "openspec/changes/core-engine/tasks.md",
+        "openspec/changes/ui-setup/design.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/ui-setup/design.md",
+          "quote": "用户数据目录：命令历史库、设置文件与加密后的 key 文件统一放用户数据目录（Windows 当前用户应用数据目录下应用专属文件夹），与安装目录分离",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/core-ai/design.md",
+          "quote": "key 存储：DPAPI 加密（当前用户作用域）后写本地文件；读取时解密进内存，不写日志。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/core-engine/design.md",
+          "quote": "历史用 SQLite（rusqlite），按标签页会话组织。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/core-ai/tasks.md",
+          "quote": "- [ ] 1.3 key DPAPI 加密存储与读取【验证 S1】",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/core-engine/tasks.md",
+          "quote": "- [ ] 3.1 SQLite 历史表、写入与最近记录查询 API【验证 S5】",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "按任务清单实现核心存储时，key、设置与历史库的写入位置没有条文可依",
+      "consequence": "文件可能落进安装目录或进程工作目录；卸载走查时数据未按承诺保留，装进 Program Files 时非管理员首次保存 key 即失败",
+      "recommendation": "把 ui-setup design 本轮新增的用户数据目录决定同步进 core-ai design（key 文件与非 key 设置 JSON 的位置）与 core-engine design（SQLite 历史库位置），并在 core-ai tasks 1.3/1.5、core-engine tasks 3.1 补位置标注，使每个写文件的成员按同一位置实现；这是本轮 ui-setup design 新增决定暴露的落地缺口，补齐后 Q5 卸载走查即可按该目录核对。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-engine/design.md",
+          "openspec/changes/core-ai/tasks.md",
+          "openspec/changes/core-engine/tasks.md"
+        ]
+      }
+    },
+    {
+      "id": "A-22",
+      "reviewer": "adversarial-reviewer",
+      "kind": "gap",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "plain_title": "数据目录落点只写在验收方文档",
+      "has_fix": false,
+      "verified_by": "code",
+      "members": [
+        "core-ai",
+        "core-engine",
+        "qa",
+        "ui-setup"
+      ],
+      "sources": [
+        "docs/qa/mvp-shell.md",
+        "openspec/changes/core-ai/design.md",
+        "openspec/changes/core-engine/design.md",
+        "openspec/changes/ui-setup/design.md"
+      ],
+      "evidence": [
+        {
+          "source": "openspec/changes/ui-setup/design.md",
+          "quote": "用户数据目录：命令历史库、设置文件与加密后的 key 文件统一放用户数据目录（Windows 当前用户应用数据目录下应用专属文件夹），与安装目录分离",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/core-ai/design.md",
+          "quote": "key 存储：DPAPI 加密（当前用户作用域）后写本地文件；读取时解密进内存，不写日志。",
+          "origin": null
+        },
+        {
+          "source": "openspec/changes/core-engine/design.md",
+          "quote": "历史用 SQLite（rusqlite），按标签页会话组织。",
+          "origin": null
+        },
+        {
+          "source": "docs/qa/mvp-shell.md",
+          "quote": "卸载后安装文件被移除，且历史、设置与加密 key 保留",
+          "origin": null
+        }
+      ],
+      "scope_suggestion": "in",
+      "unchanged_only": false,
+      "scenario": "core-ai 与 core-engine 按各自 design 实现存储时，历史库与 key 文件的落点没有条文约束",
+      "consequence": "实现者可能把存储写进安装目录，卸载移除安装文件时一并删除，Q5 卸载走查才发现而返工",
+      "recommendation": "本轮改动（ui-setup/design.md 新增「用户数据目录」决定）暴露了实现方文档未定落点的旧状态：卸载保留承诺落在 ui-setup 一侧，而 core-ai 与 core-engine 的 design 和 tasks 都未写存储位置。建议把「历史库、设置与加密 key 文件存放于用户数据目录」一句写回 core-ai/design.md 与 core-engine/design.md（或在 ai-gateway S10 与命令历史 requirement 的验收里加位置断言），让实现方与卸载走查引用同一落点。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/ui-setup/design.md",
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-engine/design.md",
+          "docs/qa/mvp-shell.md"
+        ]
+      }
+    }
+  ]
+}

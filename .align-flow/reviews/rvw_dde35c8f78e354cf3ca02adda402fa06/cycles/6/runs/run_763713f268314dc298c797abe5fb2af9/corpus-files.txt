@@ -1,0 +1,2 @@
+F:\person\win-powershell.feat-issue-1\docs\knowledge\product.md
+F:\person\win-powershell.feat-issue-1\docs\knowledge\architecture.md

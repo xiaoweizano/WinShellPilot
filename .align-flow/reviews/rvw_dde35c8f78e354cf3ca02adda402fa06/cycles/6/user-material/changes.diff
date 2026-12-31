@@ -1,0 +1,55 @@
+diff --align-flow a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md
+--- a/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md
++++ b/.align-flow/intake/rvw_dde35c8f78e354cf3ca02adda402fa06/cycles/6/issue-1.md
+@@ -6,7 +6,7 @@
+ - 里程碑：无
+ 
+ <!-- issue-read body lines=70 -->
+-<!-- issue-sync sha256=6113a5f4ce8eee3e7335358de8f8a39008dc586e2ad28e29de1d26c311ad4a60 source=a12c103b2d6b372ba3e2f6bb8016a03dcab3f8097da24849db491eb0bfb549c1 -->
++<!-- issue-sync sha256=06adb3d9ee6b6e3a579089afe4844cdd4659eb3f2099af0bc5d38111f01e2c73 source=b394f537bcc785d19179d6588aa8e2c4bca660a82d3fe8f047771695fcfc0f47 -->
+ ## Problem Statement
+ 不懂命令行的 Windows 用户在日常操作电脑（查端口、找文件、看进程、管理文件等）时，面对 PowerShell 的英文命令、参数和报错无从下手，只能上网搜索或问 AI 后盲目复制粘贴；不理解命令含义，复杂管道、转义符更难把握，出错也无法自救，效率低且有误操作风险。
+ 
+@@ -60,7 +60,7 @@
+ - 智能提示用本地三路数据源（签名库、常用外部工具、用户历史），AI 只负责需求转命令与深度诊断——毫秒级、零费用、离线可用。
+ 
+ ## Testing Decisions
+-- 自动验收：4 个 change 共 41 个自动化场景，执行、会话、编码、安全闸门等 12 条为基础回归长期保护，AI 生成质量与界面流程等 29 条为专项回归按需触发，由 dev-flow 逐条执行。
++- 自动验收：4 个 change 共 42 个自动化场景，执行、会话、编码、安全闸门等 12 条为基础回归长期保护，AI 生成质量与界面流程等 30 条为专项回归按需触发，由 dev-flow 逐条执行。
+ - 真机验收：docs/qa/mvp-shell.md 列出 5 项只能真机验证的场景（中文输入法、GBK 真机输出、端到端体验、多标签手感、干净机安装）。
+ 
+ ## Out of Scope
+diff --align-flow a/openspec/changes/core-ai/proposal.md b/openspec/changes/core-ai/proposal.md
+--- a/openspec/changes/core-ai/proposal.md
++++ b/openspec/changes/core-ai/proposal.md
+@@ -8,3 +8,4 @@
+ - 本地知识层：中文速查库（常见任务 → 命令 + 解释）、常见错误诊断规则库（拼写、权限、编码、路径）、命令签名查询（`Get-Command`/`Get-Help` 动态获取 + 缓存）。
+ - 降级路径：AI 调用在尚未产生内容时失败（未配 key、断网、认证失败、配额不足、请求阶段的超时与服务端错误）时，中文需求自动回落本地速查库检索；流式中断不回落，保留已收到的内容并走重试入口。
+ - 诊断兜底失败：AI 诊断兜底失败（同降级触发场景）且本地规则库未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片。
++- 诊断流式中断：AI 诊断分析流式生成中途断开时，沿用断流口径——保留已收到的诊断内容并提供「重试」入口，不回落速查库。
+diff --align-flow a/openspec/changes/ui-main/proposal.md b/openspec/changes/ui-main/proposal.md
+--- a/openspec/changes/ui-main/proposal.md
++++ b/openspec/changes/ui-main/proposal.md
+@@ -14,9 +14,9 @@
+   2. AI 生成中：露出流式进度指示；完成后展示命令卡片（命令代码块、逐段中文解释、风险标签、「执行」按钮）。
+   3. 确认执行：点「执行」；需确认及以上分级命令弹红色二次确认（写明后果 + 「仍要执行/取消」，后果文案按本地安全闸门分级模板生成，不用模型文案）。
+   4. 输出区：流式显示执行输出，列表类输出尽量转表格；完成后命令进入本标签历史。
+-  5. 失败诊断：自动展示诊断卡片（本地规则结果或 AI 分析）；AI 诊断兜底失败时展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片；修复命令以新卡片呈现，需确认才执行。
++  5. 失败诊断：自动展示诊断卡片（本地规则结果或 AI 分析）；AI 诊断兜底失败时展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片；诊断流式中断保留已收内容与「重试」入口（同命令卡片断流口径）；修复命令以新卡片呈现，需确认才执行。
+ - 关键分支与出错恢复：
+   - AI 请求阶段失败、尚未产生内容时回落（未配 key、断网、认证失败、配额不足、请求超时、服务端错误）：输入中文需求 → 直接返回本地速查库结果并标注「本地模式」，附设置入口提示。
+-  - AI 中途断流：卡片保留已收到的部分，展示「重试」按钮。
++  - AI 中途断流：卡片保留已收到的部分，展示「重试」按钮（诊断卡片同样）。
+   - 执行中中止：输出区提供「停止」，中止后标注「已中止」。
+   - 关闭含执行中任务的标签：弹确认，防误关。
+diff --align-flow a/openspec/changes/ui-main/specs/main-window/spec.md b/openspec/changes/ui-main/specs/main-window/spec.md
+--- a/openspec/changes/ui-main/specs/main-window/spec.md
++++ b/openspec/changes/ui-main/specs/main-window/spec.md
+@@ -2,6 +2,7 @@
+ #### Scenario: [S2] 点击执行后输出流式展示（验证：专项回归；触发：UI 主流程变更，发布前）
+ #### Scenario: [S3] 输入前缀弹出候选（验证：专项回归；触发：提示 UI 变更）
+ #### Scenario: [S4] 失败后展示诊断卡片（验证：专项回归；触发：诊断 UI 变更）
++#### Scenario: [S11] 诊断兜底失败显示不可用提示（验证：专项回归；触发：诊断兜底失败分支）
+ #### Scenario: [S8] 停止执行中的命令（验证：专项回归；触发：UI 主流程变更）
+ #### Scenario: [S9] 手输命令直接执行并走闸门（验证：专项回归；触发：UI 主流程变更）
+ #### Scenario: [S10] 模式切换决定 Enter 行为（验证：专项回归；触发：UI 主流程变更）

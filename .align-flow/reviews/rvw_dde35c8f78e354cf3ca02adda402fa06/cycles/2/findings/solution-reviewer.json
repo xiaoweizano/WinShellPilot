@@ -1,0 +1,202 @@
+{
+  "reviewer": "solution-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "key 是用户凭据：DPAPI 加密落盘、输入框掩码、保存后只显示脱敏状态（core-ai ai-gateway S1、ui-setup 设置页）"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "清空命令历史不可恢复，靠二次确认保护（ui-setup S4：确认后历史被清空，不可再查到原记录）"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "AI provider 契约：OpenAI 兼容格式覆盖多家另支持 Claude，要求模型返回结构化 JSON，解析失败重试（core-ai proposal 与 design）"
+    }
+  ],
+  "structure_judgement": {
+    "applicable": true,
+    "states": [
+      {
+        "name": "会话状态（工作目录、环境变量）",
+        "owners": [
+          "openspec/changes/core-engine/design.md",
+          "openspec/changes/core-engine/specs/command-execution/spec.md"
+        ]
+      },
+      {
+        "name": "命令风险分级与确认规则",
+        "owners": [
+          "openspec/changes/core-engine/specs/safety-gate/spec.md"
+        ]
+      },
+      {
+        "name": "命令历史库（写入、查询）",
+        "owners": [
+          "openspec/changes/core-engine/specs/command-execution/spec.md"
+        ]
+      },
+      {
+        "name": "设置数据存储（非 key 明文 JSON 与 key 加密）",
+        "owners": [
+          "openspec/changes/core-ai/specs/ai-gateway/spec.md"
+        ]
+      },
+      {
+        "name": "诊断路由规则（本地规则优先、AI 兜底）",
+        "owners": [
+          "openspec/changes/core-ai/specs/command-assistance/spec.md"
+        ]
+      },
+      {
+        "name": "二次确认后果文案模板（按分级类别生成）",
+        "owners": [
+          "openspec/changes/core-ai/design.md"
+        ]
+      }
+    ],
+    "signals": [],
+    "conclusion": "keep",
+    "reason": "新状态与规则各有单一维护者：会话状态归 core-engine 内核、分级确认归 safety-gate、历史归 core-engine、设置存储归 core-ai、诊断路由归 core-ai、后果文案由闸门统一生成。成员消费都走已声明的依赖接口。签名查询复用执行内核与编码适配，是复用不是绕路。两处上游条文缺口（清空历史 API、后果文案模板）已按 S-7、S-8 报出，补条文与任务即可，不需要变更状态归属或跨成员接口，无替代结构收益。"
+  },
+  "findings": [
+    {
+      "id": "S-6",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "依赖 change：core-ai core-engine",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "界面出现本地模式标注与可点击的配置入口，点击进入设置页",
+          "source": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+        },
+        {
+          "quote": "（展示归属 ui-main，本 change 提供状态来源）",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "桌面出现快捷方式，双击可启动应用",
+          "source": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+        }
+      ],
+      "plain_title": "ui-setup 依赖行漏了 ui-main",
+      "scenario": "ui-setup 按依赖行与并行成员同时开发，单独分支实现 S3、S5 验收",
+      "consequence": "主界面与降级标注不存在，S3、S5 验收无法通过，依赖图排序缺 ui-main",
+      "recommendation": "在 ui-setup proposal 的「依赖 change：」行补上 ui-main。S1 的「进入主界面」、S3 的主界面标注（展示归属 ui-main）与 S5 的「双击可启动应用」都发生在 ui-main 实现的主窗口上。本轮依赖行改动（补 core-engine）与新场景 S5 都没有覆盖这一依赖，属于独立交付性缺口。"
+    },
+    {
+      "id": "S-7",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "确认后历史被清空（不可再查到原记录），取消时不发生任何删除",
+          "source": "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+        },
+        {
+          "quote": "系统 SHALL 把每条已执行命令的时间、命令文本、退出码写入本地历史库，并支持查询最近记录",
+          "source": "openspec/changes/core-engine/specs/command-execution/spec.md"
+        },
+        {
+          "quote": "SQLite 历史表、写入与最近记录查询 API【验证 S5】",
+          "source": "openspec/changes/core-engine/tasks.md"
+        },
+        {
+          "quote": "依赖 `core-engine`（清空命令历史）",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "清空历史缺核心侧 API 条文",
+      "scenario": "实现 ui-setup 的清空历史任务时，调用 core-engine 的历史库",
+      "consequence": "上游只有写入与查询接口，S4 无法验收，或被迫跨 change 补码",
+      "recommendation": "core-engine 的 command-execution spec 补「清空历史」Requirement 与验收场景，tasks 3.1 补清空 API 任务；ui-setup 只消费该接口。缺口由本轮新增的 S4 与依赖声明引入：ui-setup 点名依赖 core-engine 的「清空命令历史」，但 core-engine 三个文件都没有这个能力。"
+    },
+    {
+      "id": "S-8",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "后果文案按本地安全闸门分级模板生成，不用模型文案",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "二次确认弹窗的后果文案由本地安全闸门按分级类别模板生成，不使用模型生成的解释",
+          "source": "openspec/changes/core-ai/design.md"
+        },
+        {
+          "quote": "风险分级规则（删除、系统设置、网络下载等类别）、fail-safe 默认与复合命令取最高风险、分级 API【验证 S9、S10】",
+          "source": "openspec/changes/core-engine/tasks.md"
+        },
+        {
+          "quote": "系统 SHALL 对每条待执行命令给出风险分级（安全、需确认、危险）",
+          "source": "openspec/changes/core-engine/specs/safety-gate/spec.md"
+        }
+      ],
+      "plain_title": "确认弹窗后果文案闸门无条文",
+      "scenario": "实现 ui-main 二次确认弹窗时，按决定向安全闸门取后果文案",
+      "consequence": "闸门侧无此接口与任务，实现只能在界面硬编码或回用模型文案",
+      "recommendation": "core-engine 的 safety-gate spec 补「按分级类别生成后果文案」能力条文与验收，tasks 2.1 补对应任务；ui-main 只消费。缺口由本轮「不用模型文案」的新决定引入：决定把文案职责推给闸门，但 core-engine 三个文件都没有接住，每条需确认命令的弹窗都会踩到。"
+    },
+    {
+      "id": "S-9",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "Windows 安装程序打包：向导安装 + 桌面快捷方式（评审裁决 3A 定下的交付形态）",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "Windows 安装程序打包（向导安装 + 桌面快捷方式）【验证 S5】",
+          "source": "openspec/changes/ui-setup/tasks.md"
+        },
+        {
+          "quote": "设置数据经核心存储（非 key 部分明文 JSON，key 部分走加密路径）",
+          "source": "openspec/changes/ui-setup/design.md"
+        }
+      ],
+      "plain_title": "安装程序打包缺 design 决定",
+      "scenario": "执行打包任务产出安装程序并跑 S5 安装验收",
+      "consequence": "工具链、安装内容与卸载口径无既定取舍，实现方临场决定",
+      "recommendation": "ui-setup design 补打包决定：工具链候选与取舍、安装内容、快捷方式与卸载口径，与 S5 和 tasks 3.1 对齐。本轮 proposal、spec、tasks 都加了打包，design 的决定清单仍止于设置存储，没有覆盖新任务。"
+    },
+    {
+      "id": "S-10",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "在输入区输入一条中文需求并回车（AI 可用）",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        },
+        {
+          "quote": "在输入区分别直接输入一条普通命令和一条危险命令后回车",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        },
+        {
+          "quote": "懂命令的用户直接输入完整命令按 Enter 直接执行（同走安全闸门）",
+          "source": "openspec/changes/ui-main/proposal.md"
+        }
+      ],
+      "plain_title": "中文需求与命令的判别口径未定",
+      "scenario": "用户在同一输入框先后输入中文需求与一条完整命令后回车",
+      "consequence": "两入口共用一框但无判别口径，同一输入可能走错路径，验收边界不稳",
+      "recommendation": "ui-main spec 补一句判别口径（如：输入命中本地候选或呈命令形态时按命令执行，否则按需求交 AI；或提供显式切换），S1 与 S9 按同一口径可复现。接缝由本轮新增的 S9 引入，S1 的中文需求入口与 S9 的命令入口共用同一输入框。"
+    }
+  ]
+}

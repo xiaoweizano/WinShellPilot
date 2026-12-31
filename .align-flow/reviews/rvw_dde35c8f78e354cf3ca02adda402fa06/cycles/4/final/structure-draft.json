@@ -1,0 +1,29 @@
+{
+  "level": "decide",
+  "reason": "AI 回落触发清单在四处文档各自复写维护（core-ai proposal、core-ai local-knowledge spec、ui-main proposal、ui-setup proposal），本批同步改写时 ui-main 与 ui-setup 两处漏带「尚未产生内容」限定，直接造成 S-13 的流式中途出错按回落还是断流两分支相反；改为 core-ai 单点定义、界面两处引用即可让这类同步偏差不再发生，属规则由谁维护的归属调整，建议换。",
+  "premise": "四处清单能同时成立，依赖每处复写都人工保持与 core-ai 的 local-knowledge spec 一致；任何一处改动都要有人记得同步其余三处。",
+  "own_decision": {
+    "source": "openspec/changes/ui-setup/proposal.md",
+    "quote": "降级状态提示：AI 调用失败回落本地模式时（未配 key、断网、认证失败、配额不足、请求超时、服务端错误等），主界面明确标注本地模式与配置入口（展示归属 ui-main，本 change 提供状态来源）。"
+  },
+  "foundation": "ownership",
+  "topic_id": "T28",
+  "premise_changed": {
+    "source": "openspec/changes/ui-main/proposal.md",
+    "note": "台账 T28（cycle 3 裁决：断流保留已收内容走重试）已定行为；本批该文件改写回落条款落实裁决时，复写触发清单漏带「尚未产生内容」限定，流式中途错误仍命中回落条款，与同文件断流条款及 local-knowledge spec 相反——裁决没变，落实文本出现了新的矛盾。"
+  },
+  "findings": [
+    {
+      "finding_id": "S-13",
+      "verified_by": "已配 AI 的用户提交中文需求、流式输出到一半遇服务端错误或断网：现文本下 ui-main 的回落条款与断流条款同时命中且指令相反，照任一处实施另一处验收无法通过；单点定义后 ui-main 与 ui-setup 不再各自维护触发清单，回落与断流的边界只由 core-ai 的 local-knowledge spec 一处说了算，矛盾不再发生。"
+    }
+  ],
+  "change": "回落触发清单只在 core-ai 的 local-knowledge spec 速查库兜底条文单点定义；ui-main 与 ui-setup 不再复写触发清单，改为引用该条文（如「AI 调用失败的回落与断流边界按 core-ai local-knowledge spec 执行」），界面层只保留自己的展示行为（本地模式标注、设置入口、断流重试按钮）；core-ai proposal 的降级路径概述加一句指向该条文。",
+  "keep_cost": "继续沿用则每次调整回落触发清单都要人工同步四处；本次同步已经漏了两处，S-13 仍需逐条补限定修复，今后再改清单同样的漏改还会发生。",
+  "change_cost": "能删掉 ui-main、ui-setup 两处复写清单和今后的四处同步维护；要新增两处引用文字并核对现有语义不变；无数据迁移。",
+  "defer_effect": "本批先把两处漏掉的限定补齐也能独立交付；但四处复写保留，之后每次调整清单仍是四处人工同步。",
+  "advice": "change",
+  "priority": "P0",
+  "title": "AI 回落触发清单由谁单点维护",
+  "experience_change": "没有用户可感知的变化：只是把四处复写改为一处定义、他处引用，界面行为与现有承诺完全一致。"
+}

@@ -1,0 +1,138 @@
+{
+  "reviewer": "solution-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "BYOK key 加密存储是本批核心安全条款：ai-gateway [S1] 基础回归、DPAPI 加密不落盘、ui-setup 掩码输入与脱敏展示。"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "清空历史不可恢复（ui-setup [S4] 确认框写明不可恢复）与卸载须保留历史、设置与加密 key（Q5 通过标准）都涉及不可逆数据。"
+    }
+  ],
+  "structure_judgement": {
+    "applicable": true,
+    "states": [
+      {
+        "name": "会话状态（工作目录与环境变量）",
+        "owners": ["openspec/changes/core-engine/design.md"]
+      },
+      {
+        "name": "风险分级与二次确认状态",
+        "owners": ["openspec/changes/core-engine/design.md", "openspec/changes/core-engine/specs/safety-gate/spec.md"]
+      },
+      {
+        "name": "命令历史库",
+        "owners": ["openspec/changes/core-engine/design.md", "openspec/changes/core-engine/specs/command-execution/spec.md"]
+      },
+      {
+        "name": "本地模式（AI 可用性）状态",
+        "owners": ["openspec/changes/core-ai/design.md", "openspec/changes/ui-main/proposal.md", "openspec/changes/ui-setup/proposal.md"]
+      },
+      {
+        "name": "签名缓存与提示数据",
+        "owners": ["openspec/changes/core-ai/design.md", "openspec/changes/core-ai/specs/local-knowledge/spec.md"]
+      }
+    ],
+    "signals": [
+      "降级触发清单在同批 4 个文件里各自枚举，本轮为对齐回落口径同时改了 core-ai、ui-main、ui-setup 三处 proposal，属同一规则多处分别改。"
+    ],
+    "conclusion": "keep",
+    "reason": "仓库尚无代码，各状态在文档层已有唯一归属：会话状态、分级、历史归 core-engine 内核唯一维护，降级判定归 core-ai，UI 只消费与展示。命中的信号源于 proposal 对同一触发清单的重复描述，是文档表述层问题而非结构缺陷，本轮已把三处口径同步一致。",
+    "alternative": {
+      "structure": "降级触发清单只在 core-ai 定义一次，ui-main 与 ui-setup 的 proposal 改为引用而不重复枚举各触发条件。",
+      "removes": [
+        "每次回落口径变化要同步 3~4 个文件的重复枚举",
+        "枚举不一致造成的假矛盾类评审发现"
+      ],
+      "keep_because": "重复只存在于文档描述层，仓库无代码（openspec/changes 各文件为全部产出）；core-ai proposal 的降级路径条文已是唯一判定口径（openspec/changes/core-ai/proposal.md），ui-main 与 ui-setup 的枚举是各自用户旅程与职责描述的一部分，删去枚举会削弱成员文档自足性；本轮同步后三处口径已一致，无长期代码维护成本，不值得作为本批前置重构。"
+    }
+  },
+  "findings": [
+    {
+      "id": "S-15",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "界面自动出现诊断卡片（原因分析），修复命令以待确认卡片呈现，不自动执行",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        },
+        {
+          "quote": "界面 SHALL 在命令失败后自动展示诊断卡片；AI 修复命令以新卡片呈现且需用户确认才执行。",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        },
+        {
+          "quote": "诊断兜底失败：AI 诊断兜底失败（同降级触发场景）且本地规则库未命中时，诊断区展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "AI 诊断兜底失败时展示「AI 诊断不可用」的本地模式提示与设置入口，不出空卡片",
+          "source": "openspec/changes/ui-main/proposal.md"
+        }
+      ],
+      "plain_title": "诊断兜底条文与 S4 验收互斥",
+      "scenario": "命令失败且本地规则未命中，AI 因断网或未配 key 兜底失败",
+      "consequence": "S4 要求失败即出诊断卡片，新条文要求不出卡片，验收无法同时通过",
+      "recommendation": "本轮改动（core-ai 与 ui-main proposal 新增「AI 诊断不可用」兜底条文，落实上轮采纳项）暴露了 main-window spec 旧条文的无条件要求：requirement 写 SHALL 在命令失败后自动展示诊断卡片，S4 的 THEN 要求出现含原因分析的诊断卡片，与兜底失败时「不出空卡片」互斥。修订「失败诊断展示」requirement 与 S4：AI 可用或本地规则命中时按原文出诊断卡片；新增兜底分支场景（AI 不可用且本地规则未命中时，诊断区显示「AI 诊断不可用」提示与设置入口，不出空卡片）。ui-main tasks 3.2 同步补该分支的落地任务。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "openspec/changes/ui-main/specs/main-window/spec.md",
+          "openspec/changes/core-ai/proposal.md",
+          "openspec/changes/ui-main/proposal.md",
+          "openspec/changes/ui-main/tasks.md"
+        ]
+      }
+    },
+    {
+      "id": "S-16",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "卸载后安装文件被移除，且历史、设置与加密 key 保留",
+          "source": "docs/qa/mvp-shell.md"
+        },
+        {
+          "quote": "卸载行为：控制面板卸载移除全部安装文件，保留历史、设置与加密 key（真机，并入 Q5 走查）",
+          "source": "openspec/changes/ui-setup/tasks.md"
+        },
+        {
+          "quote": "key 存储：DPAPI 加密（当前用户作用域）后写本地文件；读取时解密进内存，不写日志",
+          "source": "openspec/changes/core-ai/design.md"
+        },
+        {
+          "quote": "历史用 SQLite（rusqlite），按标签页会话组织。",
+          "source": "openspec/changes/core-engine/design.md"
+        },
+        {
+          "quote": "设置数据经核心存储（非 key 部分明文 JSON，key 部分走加密路径）。",
+          "source": "openspec/changes/ui-setup/design.md"
+        }
+      ],
+      "plain_title": "卸载保留数据但数据目录未定",
+      "scenario": "用户安装后使用并积累历史与 key，经控制面板卸载本产品",
+      "consequence": "数据目录没定，实现放进安装目录时卸载即清空全部数据且不可恢复，Q5 验收也过不了",
+      "recommendation": "本轮改动（Q5 新增卸载验证与保留标准，落实上轮采纳项）暴露了用户数据目录从未决定这个旧缺口：core-ai 只写「写本地文件」、core-engine 只写 SQLite、ui-setup 只写「经核心存储」，全部 O 都没写数据放在磁盘哪里，也没写卸载器如何区分安装文件与用户数据。实现方若把数据放进安装目录（便携式默认做法），卸载即清空用户全部历史与 key，属不可逆数据丢失，Q5 必然失败。在 ui-setup design 补一条数据目录决定：历史库、设置 JSON、加密 key 文件统一放用户数据目录（如 %APPDATA%\\WinShellPilot），与安装目录分离，卸载器只删安装文件与快捷方式；把该决定列为 tasks 3.2 的前置任务。",
+      "verified": {
+        "by": "code",
+        "refs": [
+          "docs/qa/mvp-shell.md",
+          "openspec/changes/ui-setup/tasks.md",
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-engine/design.md",
+          "openspec/changes/ui-setup/design.md"
+        ]
+      }
+    }
+  ]
+}

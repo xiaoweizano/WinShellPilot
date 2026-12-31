@@ -1,0 +1,329 @@
+{
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 2,
+  "bundle_manifest_sha256": "5cf060a7a158317d604881ce20015a69abc7f9be27309392ea114c089d031f23",
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "5924f45bc88b365e8ed15c54c55a7b3c24ba98c5235654cb7a6413057010e515",
+    "tasks_sha256": "3dcd4483ec0b118224945fd495b80efd112bdfa088cc5de1dbfa0de77ca00c31",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "a56e3b0fa4ad4f8eda8604f9697d152f02aa7ba0c258163b4d95ef621bfaf60c"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "9bc68dcd2b532c70a6adb276e3962e31d11122cc8ffc4b23ba7138624d0f2437"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "fce29c7566ae4e4fd8ac93749b757677aa5174462ee64cb8bbb22544f5aed201"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "66c9210096136f31c0c4468c3d68875afdf81035dce70842d4f6fb246931ce67"
+        }
+      ]
+    }
+  },
+  "adversarial": {
+    "mode": "auto",
+    "dispatched": true,
+    "reason": "意图评审员报出高风险信号：auth, external_exposure, irreversible_data"
+  },
+  "expected_reviewers": [
+    "intent-reviewer",
+    "solution-reviewer",
+    "adversarial-reviewer"
+  ],
+  "absent_reviewers": [],
+  "optional_reviewers": [],
+  "status": "needs_alignment",
+  "structure_review": {
+    "level": "none",
+    "reason": "13 条发现全部是条文衔接缺口、范围口径缺失或文档枚举不同步，各自补一条条文或口径即可消除；命令历史、会话状态、风险分级、设置存储、诊断路由各状态归属单一清晰，不存在要在多处维护的同一规则，换掉任何自有决定（如签名查询绕开执行内核、历史库搬离 core-engine、弹窗文案改由界面生成）要么推翻台账已裁决话题、要么徒增迁移而不消除问题，发现照常逐条裁决。方案评审员结论同为 keep：新状态与规则各有单一维护者，补条文与任务即可，无替代结构收益。",
+    "finding_ids": [],
+    "problems": []
+  },
+  "question_index": [
+    {
+      "number": 1,
+      "finding_id": "A-12",
+      "merged_from": [
+        "S-10"
+      ],
+      "title": "Enter 交给 AI 还是执行无判别规则",
+      "members": [
+        "ui-main"
+      ],
+      "topic_id": "new",
+      "priority": "P1",
+      "path_label": "主线",
+      "scenario": "用户在输入框输入文件路径或中英混合内容后按 Enter。",
+      "question": "主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？",
+      "options": [
+        {
+          "label": "自动判别",
+          "effect": "输入命中本地提示候选或呈命令形态（命令名、路径）时按命令走安全闸门执行，其余作为中文需求交 AI；命令执行前的确认弹窗展示完整命令兜底误判。保持单一输入框零学习成本，但文件路径、中英混合内容可能被误判。"
+        },
+        {
+          "label": "显式模式切换",
+          "effect": "输入区提供「AI 需求 / 命令」切换（按钮或快捷键），Enter 行为由当前模式决定。行为完全可预期、无误判，但用户要记得切模式，多一步操作。"
+        },
+        {
+          "label": "默认交 AI、前缀执行",
+          "effect": "Enter 默认把输入交给 AI，命令需加前缀（如 >）或用组合键触发执行。AI 优先体验不变，懂命令的用户每次要多输入一个前缀。"
+        }
+      ],
+      "recommendation": "选自动判别并保留确认弹窗兜底：proposal 旅程已写「输入中文时下方提示 Enter 交给 AI」与「懂命令的用户直接输入完整命令按 Enter 直接执行」，自动判别最贴近已确认的旅程；需确认/危险命令本就要弹确认框，把完整命令展示在弹窗里即可兜住误判。",
+      "why_user_must_decide": "Enter 是主界面用得最多的操作，判别口径直接决定用户每条输入是发给外部 AI 服务还是本地执行，几种口径都是合理的产品交互，K、O 与用户材料都没有定，选哪种会改变主界面交互与误判风险，只能由用户定。"
+    }
+  ],
+  "recommended_items": [
+    {
+      "id": "R1",
+      "finding_id": "A-11",
+      "merged_from": [],
+      "title": "手输需确认命令缺确认衔接",
+      "members": [
+        "core-engine",
+        "ui-main"
+      ],
+      "topic_id": "new",
+      "priority": "P1",
+      "path_label": "主线",
+      "impact": "按 ui-main S9 字面只拦危险命令，需确认命令回车后直接执行，绕过 core-engine 确认不变量。",
+      "basis": {
+        "source": "openspec/changes/core-engine/specs/safety-gate/spec.md",
+        "quote": "系统 SHALL 只执行被用户确认的「需确认」及以上分级命令，未经确认一律不执行。"
+      },
+      "revision": {
+        "file": "openspec/changes/ui-main/specs/main-window/spec.md",
+        "change": "「直接输入命令执行」requirement 与 [S9] 场景把确认条件从「危险命令」改为「需确认及以上分级命令」，并在 S9 的 WHEN 补一条需确认命令（如未收录的新命令）用例：弹红色二次确认、确认后才执行、取消不执行，与 core-engine「需确认及以上未经确认一律不执行」衔接。"
+      }
+    },
+    {
+      "id": "R2",
+      "finding_id": "A-13",
+      "merged_from": [
+        "S-7"
+      ],
+      "title": "清空历史的上游契约未定义",
+      "members": [
+        "core-engine",
+        "ui-setup"
+      ],
+      "topic_id": "new",
+      "priority": "P1",
+      "path_label": "主线",
+      "impact": "删除范围与执行中命令写入无口径，可能残留其他标签记录，S4 验收无法唯一判定。",
+      "basis": {
+        "source": "openspec/changes/ui-setup/proposal.md",
+        "quote": "与 `core-engine`（清空命令历史）"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/core-engine/specs/command-execution/spec.md",
+          "openspec/changes/core-engine/tasks.md",
+          "openspec/changes/ui-setup/specs/settings-onboarding/spec.md"
+        ],
+        "change": "core-engine「命令历史」能力补一条「清空命令历史」Requirement：范围是全部标签会话的历史记录（设置页是全局入口，确认文案「只清命令历史、不可恢复」的全量语义），清空之后执行中命令完成的写入按清空后的新历史保留；tasks 3.1 补清空 API 任务；ui-setup [S4] 场景写明确认后在全库范围查询不到原记录。"
+      }
+    },
+    {
+      "id": "R3",
+      "finding_id": "A-14",
+      "merged_from": [],
+      "title": "签名查询内部执行污染用户历史",
+      "members": [
+        "core-ai",
+        "core-engine"
+      ],
+      "topic_id": "new",
+      "priority": "P1",
+      "path_label": "主线",
+      "impact": "内部查询按「每条已执行命令」落历史，历史侧栏与用户历史候选混入用户从未输入的命令。",
+      "basis": {
+        "source": "openspec/changes/core-ai/design.md",
+        "quote": "签名查询：复用 core-engine 执行内核跑 `Get-Command`/`Get-Help` 动态获取并缓存到 SQLite，复用其编码适配保证中文 5.1 环境下输出不乱码；离线时仅可用缓存。"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-engine/specs/command-execution/spec.md"
+        ],
+        "change": "core-engine「命令历史」条文补内部调用旁路口径：执行内核的内部调用（签名查询的 Get-Command/Get-Help 探测）不写入命令历史、不进确认流程，只写签名缓存；core-ai design 签名查询条目补同一句，保证「用户历史」提示候选来源干净。"
+      }
+    },
+    {
+      "id": "R4",
+      "finding_id": "S-6",
+      "merged_from": [],
+      "title": "ui-setup 依赖行漏了 ui-main",
+      "members": [
+        "ui-setup"
+      ],
+      "topic_id": "new",
+      "priority": "P1",
+      "path_label": "主线",
+      "impact": "主界面与降级标注不存在，S3、S5 验收无法通过，依赖图排序缺 ui-main",
+      "basis": {
+        "source": "openspec/changes/ui-setup/proposal.md",
+        "quote": "降级状态提示：未配 key 或断网时主界面明确标注本地模式与配置入口（展示归属 ui-main，本 change 提供状态来源）。"
+      },
+      "fix": {
+        "file": "openspec/changes/ui-setup/proposal.md",
+        "quote": "依赖 change：core-ai core-engine",
+        "replacement": "依赖 change：core-ai core-engine ui-main"
+      }
+    },
+    {
+      "id": "R5",
+      "finding_id": "S-8",
+      "merged_from": [],
+      "title": "确认弹窗后果文案闸门无条文",
+      "members": [
+        "core-ai",
+        "core-engine",
+        "ui-main"
+      ],
+      "topic_id": "new",
+      "priority": "P2",
+      "path_label": "主线",
+      "impact": "闸门侧无此接口与任务，实现只能在界面硬编码或回用模型文案",
+      "basis": {
+        "source": "openspec/changes/core-ai/design.md",
+        "quote": "二次确认弹窗的后果文案由本地安全闸门按分级类别模板生成，不使用模型生成的解释"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/core-engine/specs/safety-gate/spec.md",
+          "openspec/changes/core-engine/tasks.md"
+        ],
+        "change": "safety-gate spec 补「按分级类别生成后果文案」能力条文（每个分级类别有固定中文后果模板，供界面确认弹窗取用）与验收场景；tasks 2.1 补「分级类别后果文案模板」任务。"
+      }
+    },
+    {
+      "id": "R6",
+      "finding_id": "S-9",
+      "merged_from": [],
+      "title": "安装程序打包缺 design 决定",
+      "members": [
+        "ui-setup"
+      ],
+      "topic_id": "new",
+      "priority": "P2",
+      "path_label": "主线",
+      "impact": "工具链、安装内容与卸载口径无既定取舍，实现方临场决定",
+      "basis": {
+        "source": "openspec/changes/ui-setup/proposal.md",
+        "quote": "Windows 安装程序打包：向导安装 + 桌面快捷方式（评审裁决 3A 定下的交付形态）"
+      },
+      "revision": {
+        "file": "openspec/changes/ui-setup/design.md",
+        "change": "Decisions 补打包决定：打包工具链候选与取舍、安装内容（应用本体、桌面快捷方式）与卸载口径，与 proposal 打包条目、tasks 3.1 和 [S5] 安装验收对齐。"
+      }
+    },
+    {
+      "id": "R7",
+      "finding_id": "A-15",
+      "merged_from": [],
+      "title": "中止命令致会话状态变化丢失",
+      "members": [
+        "core-engine"
+      ],
+      "topic_id": "new",
+      "priority": "P2",
+      "path_label": "异常路径",
+      "impact": "进程被杀使状态探测未运行，目录变化丢失，后续命令在旧目录执行。",
+      "basis": {
+        "source": "openspec/changes/core-engine/design.md",
+        "quote": "会话状态捕获：每条命令执行后查询当前目录与环境变量的变化量并更新会话状态，下条命令注入；无法感知的形式（如命令内部启动子进程改目录）不在捕获范围，此边界即验收口径。"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/core-engine/design.md",
+          "openspec/changes/core-engine/specs/command-execution/spec.md"
+        ],
+        "change": "design「中止」决定补状态口径：被中止的命令不捕获状态变化，会话状态以最后一条完成的命令为准；command-execution [S11] 场景 THEN 补「会话状态保持在最后一条完成命令的位置与变量」。"
+      }
+    },
+    {
+      "id": "R8",
+      "finding_id": "A-16",
+      "merged_from": [],
+      "title": "AI 降级触发清单漏超时等服务端失败",
+      "members": [
+        "core-ai"
+      ],
+      "topic_id": "new",
+      "priority": "P2",
+      "path_label": "异常路径",
+      "impact": "这类失败不在触发清单内，中文需求可能直接报错而不回落速查库。",
+      "basis": {
+        "source": "docs/knowledge/product.md",
+        "quote": "**离线可用底线**：没有 AI（未配 key、断网）时产品仍可正常执行命令、用智能命令提示、搜本地速查库；AI 是增强不是前提。"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/core-ai/proposal.md",
+          "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+        ],
+        "change": "降级触发清单补「请求超时、服务端错误」（或注明列举非穷尽、凡 AI 调用失败均回落本地速查库），[S7] 场景补一种服务端失败触发（如 AI 返回 5xx 时中文需求返回速查库结果并标注本地模式）。"
+      }
+    },
+    {
+      "id": "R9",
+      "finding_id": "I-6",
+      "merged_from": [],
+      "title": "第一版范围枚举漏安装程序打包",
+      "members": [
+        "ui-setup"
+      ],
+      "topic_id": "new",
+      "priority": "P2",
+      "path_label": "主线",
+      "impact": "误以为打包不在第一版，范围清单与分发决定及用户材料验收（S5/Q5）说法不一致。",
+      "basis": {
+        "source": "docs/knowledge/product.md",
+        "quote": "交付形态为 Windows 安装程序（向导安装 + 桌面快捷方式），支撑「双击即用」硬要求与干净机首启验收"
+      },
+      "fix": {
+        "file": "docs/knowledge/product.md",
+        "quote": "- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试）、首次启动引导、pwsh 7 优先回退 5.1、GBK/UTF-8 编码适配、历史记录。",
+        "replacement": "- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试）、首次启动引导、pwsh 7 优先回退 5.1、GBK/UTF-8 编码适配、历史记录、Windows 安装程序打包。"
+      }
+    }
+  ],
+  "out_of_scope_items": [],
+  "resolved_items": [],
+  "detail_items": [
+    {
+      "finding_id": "I-7",
+      "merged_from": [],
+      "title": "设置页枚举漏清空历史",
+      "priority": "P3",
+      "note": "本批用户材料 ui-setup 设置页已补「数据（清空历史，需二次确认）」（cycle 1 裁决 A 落地，见 user-material changes.diff），K 的设置页括号未同步；按 fix 在括号内补「清空历史」。"
+    }
+  ],
+  "marginal": {
+    "verdict": "未到边际效应",
+    "basis": "待决问题 1、R1、R2、R3 是上次修改引出的主线问题",
+    "advice": "改完后再评一次，只看这几处"
+  },
+  "report_markdown": "# 需要你定 1 件事\n\nP0 × 0，P1 × 1（主线 1 / 异常路径 0），推荐采纳 × 9（P0 0 / P1 4 / P2 5）。对抗评审：意图评审员报出高风险信号：auth, external_exposure, irreversible_data。实际模型未溯源。结构判断：沿用现有结构，13 条发现全部是条文衔接缺口、范围口径缺失或文档枚举不同步，各自补一条条文或口径即可消除；命令历史、会话状态、风险分级、设置存储、诊断路由各状态归属单一清晰，不存在要在多处维护的同一规则，换掉任何自有决定（如签名查询绕开执行内核、历史库搬离 core-engine、弹窗文案改由界面生成）要么推翻台账已裁决话题、要么徒增迁移而不消除问题，发现照常逐条裁决。方案评审员结论同为 keep：新状态与规则各有单一维护者，补条文与任务即可，无替代结构收益。\n\n## 逐轮趋势\n\n| 评审次序 | 待决问题 | 主线问题 | 推荐采纳 | 新话题 |\n|---|---|---|---|---|\n| 1 | 4 | 4 | 11 | 17 |\n| 2 | 1 | 1 | 9 | 10 |\n\n边际效应判断：未到边际效应。依据：待决问题 1、R1、R2、R3 是上次修改引出的主线问题。建议：改完后再评一次，只看这几处。\n\n## 材料\n\n- issue #1 没读到：读取 issue #1 失败：HTTP 403: 403 Forbidden (https://api.github.com/graphql)；这次只评本地 K/O。\n\n## 需要你决定\n\n### 主线\n\n#### 1. Enter 交给 AI 还是执行无判别规则　P1｜开工前确认\n\n- 所属：ui-main\n- 场景：用户在输入框输入文件路径或中英混合内容后按 Enter。\n- 要你定：主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？\n- 可选项：\n  - A 自动判别 —— 输入命中本地提示候选或呈命令形态（命令名、路径）时按命令走安全闸门执行，其余作为中文需求交 AI；命令执行前的确认弹窗展示完整命令兜底误判。保持单一输入框零学习成本，但文件路径、中英混合内容可能被误判。\n  - B 显式模式切换 —— 输入区提供「AI 需求 / 命令」切换（按钮或快捷键），Enter 行为由当前模式决定。行为完全可预期、无误判，但用户要记得切模式，多一步操作。\n  - C 默认交 AI、前缀执行 —— Enter 默认把输入交给 AI，命令需加前缀（如 >）或用组合键触发执行。AI 优先体验不变，懂命令的用户每次要多输入一个前缀。\n- 推荐：选自动判别并保留确认弹窗兜底：proposal 旅程已写「输入中文时下方提示 Enter 交给 AI」与「懂命令的用户直接输入完整命令按 Enter 直接执行」，自动判别最贴近已确认的旅程；需确认/危险命令本就要弹确认框，把完整命令展示在弹窗里即可兜住误判。\n- 为什么需要你定：Enter 是主界面用得最多的操作，判别口径直接决定用户每条输入是发给外部 AI 服务还是本地执行，几种口径都是合理的产品交互，K、O 与用户材料都没有定，选哪种会改变主界面交互与误判风险，只能由用户定。\n\n## 推荐采纳\n\n委托修订时，未点名的项按推荐修改。不同意某项时可回复「R<n> 不采纳」。没有待决问题时可以带意见批准，尚未处理的项作为遗留记录，点名不采纳的另记；标「需复评」的除外，改完要再评一次。\n\n- R1 P1｜所属：core-engine、ui-main｜手输需确认命令缺确认衔接（补写）：openspec/changes/ui-main/specs/main-window/spec.md 「直接输入命令执行」requirement 与 [S9] 场景把确认条件从「危险命令」改为「需确认及以上分级命令」，并在 S9 的 WHEN 补一条需确认命令（如未收录的新命令）用例：弹红色二次确认、确认后才执行、取消不执行，与 core-engine「需确认及以上未经确认一律不执行」衔接。\n  - 影响：按 ui-main S9 字面只拦危险命令，需确认命令回车后直接执行，绕过 core-engine 确认不变量；处理：由 align-with-me 在获授权修订时调整本批任务\n- R2 P1｜所属：core-engine、ui-setup｜清空历史的上游契约未定义（补写）：openspec/changes/core-engine/specs/command-execution/spec.md、openspec/changes/core-engine/tasks.md、openspec/changes/ui-setup/specs/settings-onboarding/spec.md core-engine「命令历史」能力补一条「清空命令历史」Requirement：范围是全部标签会话的历史记录（设置页是全局入口，确认文案「只清命令历史、不可恢复」的全量语义），清空之后执行中命令完成的写入按清空后的新历史保留；tasks 3.1 补清空 API 任务；ui-setup [S4] 场景写明确认后在全库范围查询不到原记录。\n  - 影响：删除范围与执行中命令写入无口径，可能残留其他标签记录，S4 验收无法唯一判定；处理：由 align-with-me 在获授权修订时调整本批任务\n- R3 P1｜所属：core-ai、core-engine｜签名查询内部执行污染用户历史（补写）：openspec/changes/core-ai/design.md、openspec/changes/core-engine/specs/command-execution/spec.md core-engine「命令历史」条文补内部调用旁路口径：执行内核的内部调用（签名查询的 Get-Command/Get-Help 探测）不写入命令历史、不进确认流程，只写签名缓存；core-ai design 签名查询条目补同一句，保证「用户历史」提示候选来源干净。\n  - 影响：内部查询按「每条已执行命令」落历史，历史侧栏与用户历史候选混入用户从未输入的命令；处理：由 align-with-me 在获授权修订时调整本批任务\n- R4 P1｜所属：ui-setup｜ui-setup 依赖行漏了 ui-main：openspec/changes/ui-setup/proposal.md 中「依赖 change：core-ai core-engine」改为「依赖 change：core-ai core-engine ui-main」\n  - 影响：主界面与降级标注不存在，S3、S5 验收无法通过，依赖图排序缺 ui-main；处理：由 align-with-me 在获授权修订时调整本批任务\n- R5 P2｜所属：core-ai、core-engine、ui-main｜确认弹窗后果文案闸门无条文（补写）：openspec/changes/core-engine/specs/safety-gate/spec.md、openspec/changes/core-engine/tasks.md safety-gate spec 补「按分级类别生成后果文案」能力条文（每个分级类别有固定中文后果模板，供界面确认弹窗取用）与验收场景；tasks 2.1 补「分级类别后果文案模板」任务。\n- R6 P2｜所属：ui-setup｜安装程序打包缺 design 决定（补写）：openspec/changes/ui-setup/design.md Decisions 补打包决定：打包工具链候选与取舍、安装内容（应用本体、桌面快捷方式）与卸载口径，与 proposal 打包条目、tasks 3.1 和 [S5] 安装验收对齐。\n- R7 P2｜所属：core-engine｜中止命令致会话状态变化丢失（补写）：openspec/changes/core-engine/design.md、openspec/changes/core-engine/specs/command-execution/spec.md design「中止」决定补状态口径：被中止的命令不捕获状态变化，会话状态以最后一条完成的命令为准；command-execution [S11] 场景 THEN 补「会话状态保持在最后一条完成命令的位置与变量」。\n- R8 P2｜所属：core-ai｜AI 降级触发清单漏超时等服务端失败（补写）：openspec/changes/core-ai/proposal.md、openspec/changes/core-ai/specs/local-knowledge/spec.md 降级触发清单补「请求超时、服务端错误」（或注明列举非穷尽、凡 AI 调用失败均回落本地速查库），[S7] 场景补一种服务端失败触发（如 AI 返回 5xx 时中文需求返回速查库结果并标注本地模式）。\n- R9 P2｜所属：ui-setup｜第一版范围枚举漏安装程序打包：docs/knowledge/product.md 中「- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试…」改为「- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试…」\n\n## 细节（P3 × 1）\n\n<details><summary>展开</summary>\n\n- 设置页枚举漏清空历史：本批用户材料 ui-setup 设置页已补「数据（清空历史，需二次确认）」（cycle 1 裁决 A 落地，见 user-material changes.diff），K 的设置页括号未同步；按 fix 在括号内补「清空历史」。\n\n</details>\n\n## 编号回复\n\n/align-with-me 1 <你的决定> [R<n> 不采纳]\n"
+}

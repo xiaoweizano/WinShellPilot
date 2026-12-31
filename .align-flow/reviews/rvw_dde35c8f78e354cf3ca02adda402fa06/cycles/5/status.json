@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-30T02:34:29.866Z",
+  "phase": "Finalize",
+  "completed_agents": 3,
+  "expected_agents": 4,
+  "completed_reviewers": [
+    "intent-reviewer",
+    "solution-reviewer",
+    "adversarial-reviewer"
+  ],
+  "pending_reviewers": [],
+  "absent": [],
+  "dropped_lenses": [],
+  "tracks": {
+    "adversarial": {
+      "track": "adversarial",
+      "stage": "Review",
+      "completed": 0,
+      "expected": 0,
+      "absent": [],
+      "dropped": [],
+      "note": "对抗评审中",
+      "updated_at": "2026-12-30T02:29:47.380Z"
+    },
+    "final": {
+      "track": "final",
+      "stage": "Finalize",
+      "completed": 0,
+      "expected": 0,
+      "absent": [],
+      "dropped": [],
+      "note": "裁决中",
+      "updated_at": "2026-12-30T02:34:29.866Z"
+    },
+    "intent": {
+      "track": "intent",
+      "stage": "Review",
+      "completed": 0,
+      "expected": 0,
+      "absent": [],
+      "dropped": [],
+      "note": "意图评审中",
+      "updated_at": "2026-12-30T02:22:35.488Z"
+    },
+    "solution": {
+      "track": "solution",
+      "stage": "Review",
+      "completed": 0,
+      "expected": 0,
+      "absent": [],
+      "dropped": [],
+      "note": "方案评审中",
+      "updated_at": "2026-12-30T02:22:37.589Z"
+    }
+  }
+}

@@ -1,0 +1,84 @@
+import { Button } from "std-widgets.slint";
+
+// WinShellPilot 安装向导（中文界面）：欢迎页（确认安装目录）→ 安装完成页。
+// 安装由 Rust 侧完成（写入应用本体、创建桌面快捷方式、注册控制面板卸载入口）。
+export component InstallerWindow inherits Window {
+    title: "WinShellPilot 安装";
+    preferred-width: 520px;
+    preferred-height: 300px;
+    background: #f4f4f4;
+
+    // 页面：0 欢迎（确认后开始安装）、1 安装完成
+    in property <int> page;
+    // 安装目录（展示给用户）
+    in property <string> install-dir;
+    // 完成页说明（已安装到何处、桌面快捷方式名）
+    in property <string> done-text;
+    // 失败原因（安装失败时显示）
+    in property <string> error-text;
+
+    callback start-install();
+    callback finish();
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Text {
+            text: root.page == 0 ? "安装 WinShellPilot" : "安装完成";
+            font-size: 18px;
+            font-weight: 700;
+            color: #111;
+        }
+        if root.page == 0: VerticalLayout {
+            spacing: 8px;
+            Text {
+                text: "本向导将把 WinShellPilot 安装到下面的目录，并在桌面创建快捷方式。";
+                font-size: 12px;
+                color: #374151;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "安装目录：" + root.install-dir;
+                font-size: 12px;
+                color: #1f2937;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "命令历史、设置与加密 key 等用户数据保存在用户数据目录，不在安装内容里，卸载时也会保留。";
+                font-size: 11px;
+                color: #6b7280;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                start-install-button := Button {
+                    text: "开始安装";
+                    clicked => { root.start-install(); }
+                }
+            }
+        }
+        if root.page == 1: VerticalLayout {
+            spacing: 8px;
+            Text {
+                text: root.done-text;
+                font-size: 12px;
+                color: #166534;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                finish-button := Button {
+                    text: "完成";
+                    clicked => { root.finish(); }
+                }
+            }
+        }
+        Text {
+            visible: root.error-text != "";
+            text: root.error-text;
+            font-size: 12px;
+            color: #b91c1c;
+            wrap: word-wrap;
+        }
+    }
+}

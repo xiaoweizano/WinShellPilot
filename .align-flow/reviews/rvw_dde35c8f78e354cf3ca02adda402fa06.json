@@ -1,0 +1,754 @@
+{
+  "schema_version": 3,
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "context_binding": {
+    "runtime": "pi",
+    "session_id": null,
+    "repository": "F:\\person\\win-powershell.feat-issue-1"
+  },
+  "artifact_key": "mvp-shell",
+  "tier": "HEAVY",
+  "cycle": 7,
+  "status": "reviewing",
+  "source_record": {
+    "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\7\\source-manifest.json",
+    "manifest_sha256": "2f9385160b13c9331b3a6e71ada8e256bf37ad80a2c9b1ed3b1e14d3d72ac9c9",
+    "record_kind": "source-manifest",
+    "prepared_cycle": 7
+  },
+  "workflow_runs": {
+    "knowledge_run_id": "run_2b99a83da6014a9d95c609fd7039a310",
+    "output_run_id": "run_a528392c952e4dd8a36038638a8c6658"
+  },
+  "question_index": [],
+  "rulings": [
+    {
+      "finding_id": "A-1",
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "设置页的「清空历史」现在按材料实施是一键永久删除全部历史：没有任何确认步骤，没有验收场景，清的还是核心层的命令历史库而依赖声明里没有核心执行层。要不要加二次确认？"
+    },
+    {
+      "finding_id": "A-2",
+      "finding_ids": [
+        "A-2"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "知识里写「AI key 用 DPAPI 加密存本地，不进 UI 层内存」，而本批设置页与引导的第一入口就是 key 输入框——用户填 key 时明文必然短暂经过界面层，字面承诺无法成立。这条安全条款按字面保留，还是改成可执行口径？"
+    },
+    {
+      "finding_id": "I-5",
+      "finding_ids": [
+        "I-5"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "产品定位是「给别人用的产品」，但小白用户最终拿到的安装产物是什么形态没有任何决定：知识里只写了「双击即用是硬要求」和仓库与提交身份，干净机器首次启动的验收没有可依赖的前置。"
+    },
+    {
+      "finding_id": "S-5",
+      "finding_ids": [
+        "S-5"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "智能提示的数据源在术语与架构决定里都写明三路（本地命令签名库、常用外部工具、用户历史），当前改动只落地了签名库且未写取舍。本批补齐另两路，还是明示第一版只做签名库？"
+    },
+    {
+      "finding_id": "A-12",
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "cycle": 2,
+      "decision": "B",
+      "question": "主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？"
+    },
+    {
+      "finding_id": "A-17",
+      "finding_ids": [
+        "A-17",
+        "I-1"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "本批把 AI 降级触发扩大为「凡 AI 调用失败均回落」，流式中断也被卷入；而既有断流分支要求保留已收到的内容并提供重试入口。断流发生时两条验收互斥，必有一方过不了。"
+    },
+    {
+      "finding_id": "S-11",
+      "finding_ids": [
+        "S-11"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "三处口径不一致：任务清单与验收场景要求「需确认及以上」分级命令弹二次确认，界面条文只写危险命令才二次确认，旅程描述写「需确认/危险」都弹。同一条需确认级命令按哪处实施，都会让另一处验收失败。"
+    },
+    {
+      "finding_id": "S-12",
+      "finding_ids": [
+        "S-12"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "旅程描述写「按 Enter 或采纳候选即直接执行」，验收场景写「选择后补全到输入框」，行为相反，无法同时验收。"
+    },
+    {
+      "finding_id": "I-7",
+      "finding_ids": [
+        "I-7"
+      ],
+      "cycle": 5,
+      "decision": "A",
+      "question": "AI 诊断分析流式生成中途断开时，诊断区按哪种方式处理？"
+    }
+  ],
+  "accepted_risks": [],
+  "last_result": null,
+  "ledger": [
+    {
+      "topic_id": "T1",
+      "title": "清空历史：无确认、无验收、依赖未声明",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T2",
+      "title": "key 不进 UI 内存与 key 输入框矛盾",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-2"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T3",
+      "title": "安装与分发形式没有着落",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T4",
+      "title": "智能提示数据源只落了签名库",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T5",
+      "title": "设置数据存储无归属",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T6",
+      "title": "未识别命令的默认分级未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T7",
+      "title": "key 无效时不回落本地速查库",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-4"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T8",
+      "title": "分层诊断路由无条文与任务",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T9",
+      "title": "中止执行无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T10",
+      "title": "签名查询执行与编码归属未写明",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-5"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T11",
+      "title": "pwsh 探测到但启动失败无回退",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T12",
+      "title": "会话状态捕获机制未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T13",
+      "title": "手输命令执行路径无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T14",
+      "title": "二次确认弹窗后果文案来源未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-10"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T15",
+      "title": "「默认接入」与 BYOK 自配 key 的说法冲突",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T16",
+      "title": "自填 base URL 无 key 外发警告",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-9"
+      ],
+      "note": "另开新意图：base URL 输入处明示「保存后 key 将发送至该地址」，并对非 https 地址给出提示"
+    },
+    {
+      "topic_id": "T17",
+      "title": "「已中止」未说明可能已部分执行",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-4"
+      ],
+      "note": "另开新意图：「已中止」标注补充「命令可能已部分执行」的提示与结果检查引导"
+    },
+    {
+      "topic_id": "T18",
+      "title": "Enter 交给 AI 还是执行无判别规则",
+      "disposition": "ruled",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "note": "B"
+    },
+    {
+      "topic_id": "T19",
+      "title": "手输需确认命令缺确认衔接",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-11"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T20",
+      "title": "清空历史的上游契约未定义",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-13",
+        "S-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T21",
+      "title": "签名查询内部执行污染用户历史",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-14"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T22",
+      "title": "ui-setup 依赖行漏了 ui-main",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T23",
+      "title": "确认弹窗后果文案闸门无条文",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T24",
+      "title": "安装程序打包缺 design 决定",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-9"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T25",
+      "title": "中止命令致会话状态变化丢失",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-15"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T26",
+      "title": "AI 降级触发清单漏超时等服务端失败",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-16"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T27",
+      "title": "第一版范围枚举漏安装程序打包",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "I-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T28",
+      "title": "AI 回答中途断流时：是回落本地速查库，还是保留已生成内容等待重试？",
+      "disposition": "out_of_scope",
+      "first_cycle": 3,
+      "last_cycle": 4,
+      "finding_ids": [
+        "A-17",
+        "I-1",
+        "S-13",
+        "A-19"
+      ],
+      "note": "另开新意图：在 core-ai 的 local-knowledge spec 速查库兜底条文明确「连接建立后未收到任何增量即断开」的归属（按尚未产生内容处理走回落速查库，或先走断流重试、连续若干次仍无增量再回落），并同步 ui-main 断流条目"
+    },
+    {
+      "topic_id": "T29",
+      "title": "「需确认」级命令在卡片上点击执行时：还要不要弹二次确认？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-11"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T30",
+      "title": "在候选列表里选中一条命令：是直接执行，还是先补全到输入框？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-12"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T31",
+      "title": "本地模式标注未覆盖全部回落场景",
+      "disposition": "adopted",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "I-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T32",
+      "title": "卸载验证并入 Q5 但清单无此内容",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "S-14",
+        "A-18"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    },
+    {
+      "topic_id": "T33",
+      "title": "诊断的 AI 兜底失败时界面行为无条文",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    },
+    {
+      "topic_id": "T34",
+      "title": "诊断流式中断后行为无条文",
+      "disposition": "ruled",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "I-7"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T35",
+      "title": "兜底失败展示「不可用」提示的新条文，与「失败必出诊断卡片」的验收要求互相冲突",
+      "disposition": "adopted",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "S-15",
+        "A-21"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T36",
+      "title": "卸载承诺保留历史、设置与加密 key，但用户数据放在磁盘哪里从未决定",
+      "disposition": "adopted",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "S-16",
+        "A-20"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T37",
+      "title": "需确认级二次确认无自动化场景",
+      "disposition": "out_of_scope",
+      "first_cycle": 5,
+      "last_cycle": 5,
+      "finding_ids": [
+        "I-8"
+      ],
+      "note": "转给 core-engine 与 ui-main：补「需确认及以上分级命令二次确认」的自动化场景"
+    },
+    {
+      "topic_id": "T38",
+      "title": "用户数据目录决定缺核心侧落地任务",
+      "disposition": "adopted",
+      "first_cycle": 6,
+      "last_cycle": 6,
+      "finding_ids": [
+        "S-17",
+        "A-22"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    }
+  ],
+  "ledger_folded_cycles": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "cycle_history": [
+    {
+      "cycle": 1,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\1\\source-manifest.json",
+        "manifest_sha256": "681ff5746c8820ff666e81285d288512d3062fab63d7caef3962d90b12b2919a",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 1
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "A-1",
+          "finding_ids": [
+            "A-1",
+            "I-3",
+            "S-4"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "设置页的「清空历史」现在按材料实施是一键永久删除全部历史：没有任何确认步骤，没有验收场景，清的还是核心层的命令历史库而依赖声明里没有核心执行层。要不要加二次确认？"
+        },
+        {
+          "number": 2,
+          "finding_id": "A-2",
+          "finding_ids": [
+            "A-2"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "知识里写「AI key 用 DPAPI 加密存本地，不进 UI 层内存」，而本批设置页与引导的第一入口就是 key 输入框——用户填 key 时明文必然短暂经过界面层，字面承诺无法成立。这条安全条款按字面保留，还是改成可执行口径？"
+        },
+        {
+          "number": 3,
+          "finding_id": "I-5",
+          "finding_ids": [
+            "I-5"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "产品定位是「给别人用的产品」，但小白用户最终拿到的安装产物是什么形态没有任何决定：知识里只写了「双击即用是硬要求」和仓库与提交身份，干净机器首次启动的验收没有可依赖的前置。"
+        },
+        {
+          "number": 4,
+          "finding_id": "S-5",
+          "finding_ids": [
+            "S-5"
+          ],
+          "track": "merged",
+          "cycle": 1,
+          "question": "智能提示的数据源在术语与架构决定里都写明三路（本地命令签名库、常用外部工具、用户历史），当前改动只落地了签名库且未写取舍。本批补齐另两路，还是明示第一版只做签名库？"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_861e0972cbd64968a0432fb55beedfdc",
+        "output_run_id": "run_684cf3d523f749bdac5c6af9402fdfb8"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 2,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\2\\source-manifest.json",
+        "manifest_sha256": "5cf060a7a158317d604881ce20015a69abc7f9be27309392ea114c089d031f23",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 2
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "A-12",
+          "finding_ids": [
+            "A-12",
+            "S-10"
+          ],
+          "track": "merged",
+          "cycle": 2,
+          "question": "主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_10d43a561cd5465f8bec88b100050caa",
+        "output_run_id": "run_c7c8b2bd67034bbdabee75cbb002ef8c"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 3,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\3\\source-manifest.json",
+        "manifest_sha256": "ed4cd3402367d77842c184c39567f670855b311cd33a41c58888ed974fbe3cca",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 3
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "A-17",
+          "finding_ids": [
+            "A-17",
+            "I-1"
+          ],
+          "track": "merged",
+          "cycle": 3,
+          "question": "本批把 AI 降级触发扩大为「凡 AI 调用失败均回落」，流式中断也被卷入；而既有断流分支要求保留已收到的内容并提供重试入口。断流发生时两条验收互斥，必有一方过不了。"
+        },
+        {
+          "number": 2,
+          "finding_id": "S-11",
+          "finding_ids": [
+            "S-11"
+          ],
+          "track": "merged",
+          "cycle": 3,
+          "question": "三处口径不一致：任务清单与验收场景要求「需确认及以上」分级命令弹二次确认，界面条文只写危险命令才二次确认，旅程描述写「需确认/危险」都弹。同一条需确认级命令按哪处实施，都会让另一处验收失败。"
+        },
+        {
+          "number": 3,
+          "finding_id": "S-12",
+          "finding_ids": [
+            "S-12"
+          ],
+          "track": "merged",
+          "cycle": 3,
+          "question": "旅程描述写「按 Enter 或采纳候选即直接执行」，验收场景写「选择后补全到输入框」，行为相反，无法同时验收。"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_3d15c7ccd1564fc0a8419fb2014c2e1d",
+        "output_run_id": "run_2f0df734ff0649faaaa669c21c6783cb"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 4,
+      "status": "reviewing",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\4\\source-manifest.json",
+        "manifest_sha256": "2d8813fbf12b8f757e0c87ea4139c61c4136553e3f9ce0cd6eb82a5ad5ba8a0c",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 4
+      },
+      "question_index": [],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_698cdfa67cae4fe097834a8f2edfc429",
+        "output_run_id": "run_c74b51f431fd4e8db502c43e6963c936"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 5,
+      "status": "awaiting_alignment",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\source-manifest.json",
+        "manifest_sha256": "d8dc17ef991ce9439a5418bad9eb52d4936e2b067f62148016a0e23769cf414b",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 5
+      },
+      "question_index": [
+        {
+          "number": 1,
+          "finding_id": "I-7",
+          "finding_ids": [
+            "I-7"
+          ],
+          "track": "merged",
+          "cycle": 5,
+          "question": "AI 诊断分析流式生成中途断开时，诊断区按哪种方式处理？"
+        }
+      ],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_5e618f786577464ca426996a120612f9",
+        "output_run_id": "run_4baec8b9e6ab49a1aa11c71173e9c655"
+      },
+      "reason": "source-or-protocol-changed"
+    },
+    {
+      "cycle": 6,
+      "status": "reviewing",
+      "source_record": {
+        "manifest_path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\6\\source-manifest.json",
+        "manifest_sha256": "9216b762ccc1003062d8908d685c1a3aa0f22598d2b2c0fcbc7c1dbca4c92770",
+        "record_kind": "source-manifest",
+        "prepared_cycle": 6
+      },
+      "question_index": [],
+      "last_result": null,
+      "workflow_runs": {
+        "knowledge_run_id": "run_763713f268314dc298c797abe5fb2af9",
+        "output_run_id": "run_f75f9bd1463949a094c88534f3c4d37a"
+      },
+      "reason": "source-or-protocol-changed"
+    }
+  ]
+}

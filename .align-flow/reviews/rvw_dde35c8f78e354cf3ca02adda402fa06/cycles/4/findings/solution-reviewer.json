@@ -1,0 +1,122 @@
+{
+  "reviewer": "solution-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "AI key 经 Windows DPAPI 加密存储、明文不落盘（openspec/changes/core-ai/specs/ai-gateway/spec.md S1 基础回归；K 已修正口径为「不在界面层长期驻留或缓存」），凭据存储是本批安全底线的一部分"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "清空历史二次确认后不可恢复（openspec/changes/ui-setup/specs/settings-onboarding/spec.md S4）、卸载须保留历史/设置/加密 key（openspec/changes/ui-setup/tasks.md 3.2）涉及不可逆数据删除与保留承诺"
+    },
+    {
+      "key": "cross_system_contract",
+      "evidence": "AI 功能依赖外部 provider 服务（OpenAI 兼容格式覆盖 DeepSeek/Kimi/通义/官方 GPT，另支持 Claude），结构化 JSON 输出解析与流式协议是跨系统契约（openspec/changes/core-ai/design.md Decisions）"
+    }
+  ],
+  "structure_judgement": {
+    "applicable": true,
+    "states": [
+      {
+        "name": "会话状态（工作目录、环境变量）",
+        "owners": ["openspec/changes/core-engine/design.md", "openspec/changes/core-engine/specs/command-execution/spec.md"]
+      },
+      {
+        "name": "命令历史",
+        "owners": ["openspec/changes/core-engine/specs/command-execution/spec.md", "openspec/changes/core-engine/tasks.md"]
+      },
+      {
+        "name": "风险分级与二次确认",
+        "owners": ["openspec/changes/core-engine/specs/safety-gate/spec.md"]
+      },
+      {
+        "name": "AI key 与非 key 设置存储",
+        "owners": ["openspec/changes/core-ai/specs/ai-gateway/spec.md"]
+      },
+      {
+        "name": "签名缓存",
+        "owners": ["openspec/changes/core-ai/specs/local-knowledge/spec.md", "openspec/changes/core-engine/specs/command-execution/spec.md"]
+      },
+      {
+        "name": "本地模式状态（回落判定与展示）",
+        "owners": ["openspec/changes/core-ai/specs/local-knowledge/spec.md", "openspec/changes/ui-main/proposal.md", "openspec/changes/ui-setup/proposal.md"]
+      }
+    ],
+    "signals": [
+      "AI 回落触发清单在 core-ai proposal、local-knowledge spec、ui-main proposal:42、ui-setup proposal:15 四处复写；本批同步改写时 ui-main 与 ui-setup 两处漏带「尚未产生内容」限定（发现 S-13 即该信号的现实后果）",
+      "core-engine 为签名查询加历史与确认旁路（command-execution spec S13、tasks 1.5）；旁路单点落在 core-engine 内部，未形成多处补偿"
+    ],
+    "conclusion": "keep",
+    "reason": "各状态与规则均有唯一维护者且与 K「五个组件各只有一个维护者」一致：会话状态、历史、分级归 core-engine，key、设置、回落判定、签名缓存归 core-ai，UI 只消费；命中信号源于旅程叙述文案复写清单而非结构归属，属文案引用化可消除，不需要跨模块结构调整或本批前置重构",
+    "alternative": {
+      "structure": "回落触发条件以 local-knowledge spec 速查库兜底 requirement 为唯一定义，ui-main 与 ui-setup proposal 的旅程不再复写触发清单，改为引用该 spec 口径",
+      "removes": [
+        "ui-main/proposal.md:42 回落条款中复写的触发清单（本次改写即漏带阶段限定）",
+        "ui-setup/proposal.md:15 降级提示条款中复写的触发清单"
+      ],
+      "keep_because": "状态归属已单一：core-ai 判定、ui-main 展示、ui-setup 提供入口（openspec/changes/ui-setup/proposal.md「展示归属 ui-main，本 change 提供状态来源」），无需迁移状态或改跨成员接口；复写只发生在旅程叙述文案，改为引用即可消除，不构成结构重构的收益"
+    }
+  },
+  "findings": [
+    {
+      "id": "S-13",
+      "severity_suggestion": "P1",
+      "path_label": "异常路径",
+      "kind": "contradiction",
+      "evidence": [
+        {
+          "quote": "AI 调用失败回落时（未配 key、断网、认证失败、配额不足、请求超时、服务端错误等）：输入中文需求 → 直接返回本地速查库结果并标注「本地模式」，附设置入口提示",
+          "source": "openspec/changes/ui-main/proposal.md"
+        },
+        {
+          "quote": "降级状态提示：AI 调用失败回落本地模式时（未配 key、断网、认证失败、配额不足、请求超时、服务端错误等），主界面明确标注本地模式与配置入口",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        },
+        {
+          "quote": "系统 SHALL 在 AI 调用尚未产生内容即失败（未配置 key、断网、认证失败、配额不足、请求阶段的超时与服务端错误）时，对中文需求自动检索本地速查库并返回结果，结果须标注来自本地模式；流式中断不在此列，走断流重试",
+          "source": "openspec/changes/core-ai/specs/local-knowledge/spec.md"
+        },
+        {
+          "quote": "AI 中途断流：卡片保留已收到的部分，展示「重试」按钮",
+          "source": "openspec/changes/ui-main/proposal.md"
+        }
+      ],
+      "plain_title": "流式中途出错按回落还是断流两处相反",
+      "scenario": "已配 AI 的用户提交中文需求，流式已输出部分内容后服务端返回错误或连接断开",
+      "consequence": "回落条款与断流条款都命中，照任一处实施另一处验收无法通过",
+      "recommendation": "前提变化（台账 T28，cycle 3 裁决 A）：本批 ui-main/proposal.md 与 ui-setup/proposal.md 改写回落条款落实裁决时，复写触发清单漏带 core-ai spec 的「尚未产生内容即失败」阶段限定，流式中途服务端错误仍同时命中回落与断流两分支。建议两处补上限定（如「AI 请求阶段失败、尚未产生内容时」），或不再复写清单、改为引用 local-knowledge spec 的唯一定义，使回落与断流（保留已收内容走重试）两分支边界与 core-ai spec 完全一致。",
+      "scope_suggestion": "in"
+    },
+    {
+      "id": "S-14",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "- [ ] 3.2 卸载行为：控制面板卸载移除全部安装文件，保留历史、设置与加密 key（真机，并入 Q5 走查）",
+          "source": "openspec/changes/ui-setup/tasks.md"
+        },
+        {
+          "quote": "- 触发：在一台未安装过本产品的 Windows 上安装并首次启动，走一遍引导配置 AI",
+          "source": "docs/qa/mvp-shell.md"
+        },
+        {
+          "quote": "- 通过标准：引导流程顺畅完成，key 配置生效，跳过路径进入本地模式可用",
+          "source": "docs/qa/mvp-shell.md"
+        }
+      ],
+      "plain_title": "卸载验证并入 Q5 但清单无此内容",
+      "scenario": "真机验证执行 ui-setup 时按 Q5 清单走查干净机安装与引导",
+      "consequence": "3.2 无处落地，卸载是否保留用户数据与加密 key 无人验证",
+      "recommendation": "因果链（全员硬门第 15 条例外）：本批 ui-setup/tasks.md 新增 3.2 把卸载验证并入 Q5，暴露未改动的 docs/qa/mvp-shell.md 中 Q5 不含卸载走查——清单按现文本跑完即告完成，3.2 的验证落空，卸载保留承诺漏验；若打包配置误删用户数据目录，用户重装后历史与加密 key 不可逆丢失。建议在 Q5 增补卸载条目（界面：控制面板；触发：安装后经系统控制面板卸载本产品；通过标准：安装文件被移除，且历史、设置与加密 key 保留），沿用 Q5 编号不新开编号，与 tasks 3.2 对齐。",
+      "scope_suggestion": "in"
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "reviewer": "intent-reviewer",
+  "role": "reviewer",
+  "requested_model": "router/reviewer",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "K 焦点改动改写 key 保存口径：「key 不在界面层长期驻留或缓存，输入后立即交核心加密保存，界面不保存副本」（docs/knowledge/architecture.md）"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "用户材料 ui-setup 设置页旅程：「清空历史按钮（点击后弹确认框，写明只清命令历史、不可恢复，确认后才清空并反馈）」"
+    },
+    {
+      "key": "external_exposure",
+      "evidence": "BYOK key 在连通测试与 AI 调用时发送至用户自配的 AI 服务地址（引导「测试连接」）；自填 base URL 的外发明示已按台账 T16 另开新意图"
+    }
+  ],
+  "findings": [
+    {
+      "id": "I-6",
+      "severity_suggestion": "P2",
+      "path_label": "主线",
+      "kind": "mechanical",
+      "evidence": [
+        {
+          "quote": "交付形态为 Windows 安装程序（向导安装 + 桌面快捷方式），支撑「双击即用」硬要求与干净机首启验收",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试）、首次启动引导、pwsh 7 优先回退 5.1、GBK/UTF-8 编码适配、历史记录。",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "- Windows 安装程序打包：向导安装 + 桌面快捷方式（评审裁决 3A 定下的交付形态）。",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "第一版范围枚举漏安装程序打包",
+      "scenario": "按「第一版范围」清单核对第一版交付内容的人，逐项对照发现清单里没有安装程序打包。",
+      "consequence": "误以为打包不在第一版，范围清单与分发决定及用户材料验收（S5/Q5）说法不一致。",
+      "recommendation": "本批在「分发与仓库」决定补定交付形态（cycle 1 裁决 3 落地，见 k-focus 改动行），但同文件未改动的「第一版范围」枚举未随裁决同步；按 fix 在枚举末尾补「Windows 安装程序打包」，与分发决定及 ui-setup 打包条目、S5「安装后应用可启动」、Q5「干净机器首次启动与引导」对齐。",
+      "fix": {
+        "file": "docs/knowledge/product.md",
+        "quote": "- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试）、首次启动引导、pwsh 7 优先回退 5.1、GBK/UTF-8 编码适配、历史记录。",
+        "replacement": "- **第一版范围**：主窗口（输入区/命令卡片/输出区/历史）、智能命令提示、智能错误诊断、本地速查库、多标签会话、设置页（AI 配置、key 加密、连通测试）、首次启动引导、pwsh 7 优先回退 5.1、GBK/UTF-8 编码适配、历史记录、Windows 安装程序打包。"
+      }
+    },
+    {
+      "id": "I-7",
+      "severity_suggestion": "P3",
+      "path_label": "主线",
+      "kind": "mechanical",
+      "evidence": [
+        {
+          "quote": "设置页（AI 配置、key 加密、连通测试）",
+          "source": "docs/knowledge/product.md"
+        },
+        {
+          "quote": "- 设置页：AI 配置（provider、key、模型名、代理）、连通测试、数据（清空历史，需二次确认）。",
+          "source": "openspec/changes/ui-setup/proposal.md"
+        }
+      ],
+      "plain_title": "设置页枚举漏清空历史",
+      "scenario": "查看第一版范围中设置页功能子项的人，对照 ui-setup 发现枚举里没有清空历史。",
+      "consequence": "范围枚举与 ui-setup 的功能清单不一致，读者以为数据管理不在设置页第一版范围。",
+      "recommendation": "本批用户材料 ui-setup 设置页已补「数据（清空历史，需二次确认）」（cycle 1 裁决 A 落地，见 user-material changes.diff），K 的设置页括号未同步；按 fix 在括号内补「清空历史」。",
+      "fix": {
+        "file": "docs/knowledge/product.md",
+        "quote": "设置页（AI 配置、key 加密、连通测试）",
+        "replacement": "设置页（AI 配置、key 加密、连通测试、清空历史）"
+      }
+    }
+  ]
+}

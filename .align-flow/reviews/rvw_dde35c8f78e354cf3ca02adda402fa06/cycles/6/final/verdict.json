@@ -1,0 +1,28 @@
+{
+  "structure": {
+    "level": "none",
+    "reason": "存储位置的决定本身已存在（ui-setup design 的用户数据目录），缺的只是把它同步进实现方文档的一次性补齐；各成员 design 本就要写清自己的存储位置，换掉任何自己的决定都消除不了这个缺口，也不动根基。"
+  },
+  "items": [
+    {
+      "finding_ids": ["S-17", "A-22"],
+      "zone": "recommended",
+      "priority": "P1",
+      "basis": {
+        "source": "openspec/changes/ui-setup/design.md",
+        "quote": "用户数据目录：命令历史库、设置文件与加密后的 key 文件统一放用户数据目录（Windows 当前用户应用数据目录下应用专属文件夹），与安装目录分离"
+      },
+      "revision": {
+        "file": [
+          "openspec/changes/core-ai/design.md",
+          "openspec/changes/core-engine/design.md",
+          "openspec/changes/core-ai/tasks.md",
+          "openspec/changes/core-engine/tasks.md"
+        ],
+        "change": "把 ui-setup design 已定的「用户数据目录」决定同步写进 core-ai design（key 加密文件与非 key 设置 JSON 的存放位置）与 core-engine design（SQLite 历史库的存放位置），并在 core-ai tasks 1.3/1.5、core-engine tasks 3.1 补位置标注，使每个写文件的成员与 Q5 卸载走查按同一落点实现和核对。"
+      }
+    }
+  ],
+  "caused_by_last_revision": ["S-17", "A-22"],
+  "acceptance": []
+}

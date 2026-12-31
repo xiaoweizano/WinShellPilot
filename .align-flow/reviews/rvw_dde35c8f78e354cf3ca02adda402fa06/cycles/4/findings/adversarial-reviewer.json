@@ -1,0 +1,61 @@
+{
+  "reviewer": "adversarial-reviewer",
+  "role": "adversary",
+  "requested_model": "router/adversary",
+  "actual_model": "unknown",
+  "model_family": "unknown",
+  "config_revision": "router",
+  "degraded": false,
+  "risk_signals": [
+    {
+      "key": "auth",
+      "evidence": "意图快照 US9 要求 API key 加密保存且不在界面层留存副本；ai-gateway S1 以 DPAPI 加密落盘为基础回归，设置页含 key 输入与脱敏展示"
+    },
+    {
+      "key": "irreversible_data",
+      "evidence": "US32 要求清空历史前二次确认，设置页确认框写明只清命令历史、不可恢复；tasks 3.2 卸载保留历史、设置与加密 key，历史为 SQLite 一次性全库清空"
+    }
+  ],
+  "findings": [
+    {
+      "id": "A-18",
+      "severity_suggestion": "P1",
+      "path_label": "主线",
+      "kind": "gap",
+      "evidence": [
+        {
+          "quote": "3.2 卸载行为：控制面板卸载移除全部安装文件，保留历史、设置与加密 key（真机，并入 Q5 走查）",
+          "source": "openspec/changes/ui-setup/tasks.md"
+        },
+        {
+          "quote": "触发：在一台未安装过本产品的 Windows 上安装并首次启动，走一遍引导配置 AI",
+          "source": "docs/qa/mvp-shell.md"
+        }
+      ],
+      "plain_title": "卸载任务挂Q5走查但Q5不含卸载",
+      "scenario": "真机验证按 Q5 清单走查时，卸载行为不在其触发与通过标准内，无人执行卸载检查",
+      "consequence": "卸载移除安装文件与保留用户数据的承诺没有任何验收落点，实现偏差无法被发现",
+      "recommendation": "本轮 ui-setup/tasks.md 新增 3.2 把卸载验证挂到 Q5，但 Q5（docs/qa/mvp-shell.md）的触发只有安装与首次启动引导、通过标准只验引导流程，不含卸载步骤。建议在 Q5 的触发与通过标准补上卸载走查（卸载后在控制面板卸载，检查安装目录已移除、历史/设置/加密 key 仍保留），或在 docs/qa/mvp-shell.md 新增一条卸载 Q 场景（界面：系统控制面板；触发：卸载本产品；通过标准：安装文件移除、用户数据保留），供裁决者推荐采纳。"
+    },
+    {
+      "id": "A-19",
+      "severity_suggestion": "P2",
+      "path_label": "异常路径",
+      "kind": "risk",
+      "evidence": [
+        {
+          "quote": "AI 调用在尚未产生内容时失败（未配 key、断网、认证失败、配额不足、请求阶段的超时与服务端错误）时，中文需求自动回落本地速查库检索；流式中断不回落，保留已收到的内容并走重试入口",
+          "source": "openspec/changes/core-ai/proposal.md"
+        },
+        {
+          "quote": "界面 SHALL 在 AI 流式生成中断时保留已收到的内容并提供重试入口",
+          "source": "openspec/changes/ui-main/specs/main-window/spec.md"
+        }
+      ],
+      "plain_title": "流式零增量中断落在回落与断流缝隙",
+      "scenario": "流式连接已建立但零增量即中断，两个分支口径均未明确归类到回落或断流",
+      "consequence": "按字面走断流分支只给重试，服务端持续零增量断流时速查库兜底永不触发，需求无结果",
+      "recommendation": "本轮 core-ai proposal 与 local-knowledge spec 把 AI 失败切成「尚未产生内容即失败→回落速查库」与「流式中断→保留已收内容走重试」两分支，切点未覆盖「连接建立后未收到任何增量即断开」：字面上既可归入尚未产生内容（走回落），也可归入流式中断（保留空内容加重试）。建议在 local-knowledge spec 速查库兜底条文中明确零增量流断的归属：按尚未产生内容处理走回落，或写明零增量走断流重试、重试仍零增量若干次后回落速查库，两分支择一并同步 ui-main 断流条目。"
+    }
+  ]
+}

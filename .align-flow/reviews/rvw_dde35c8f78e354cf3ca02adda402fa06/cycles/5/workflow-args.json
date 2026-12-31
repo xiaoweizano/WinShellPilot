@@ -1,0 +1,667 @@
+{
+  "project_id": "pd57081f20d1a38431025",
+  "review_id": "rvw_dde35c8f78e354cf3ca02adda402fa06",
+  "cycle": 5,
+  "round": "discovery",
+  "declared_tier": "HEAVY",
+  "repo_root": "F:\\person\\win-powershell.feat-issue-1",
+  "cycle_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5",
+  "output_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\final",
+  "skill_dir": "C:\\Users\\OFFICE\\.wink-studio\\builtin\\releases\\studio-workflow\\5-47fd4ee046ce\\content\\skills\\align-flow\\engine",
+  "align_flow_skill_dir": "C:\\Users\\OFFICE\\.wink-studio\\builtin\\releases\\studio-workflow\\5-47fd4ee046ce\\content\\skills\\align-flow",
+  "claude_companion_dir": "C:\\Users\\OFFICE\\.wink-studio\\builtin\\releases\\studio-workflow\\5-47fd4ee046ce\\content\\skills\\claude-companion",
+  "bundle_manifest": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\source-manifest.json",
+  "bundle_manifest_sha256": "d8dc17ef991ce9439a5418bad9eb52d4936e2b067f62148016a0e23769cf414b",
+  "review_versions": {
+    "schema_version": 1,
+    "behavior_sha256": "58c665d8f9dd16604cf4096dc75b58e71a85644f2c94670ac8002d158ae8c56e",
+    "tasks_sha256": "4445fa59d281d930400f4c9c73fec00bb5346dbb9b00c6d421f4979203e0532a",
+    "tasks": {
+      "status": "existing",
+      "files": [
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-ai\\tasks.md",
+          "source_relative": "openspec/changes/core-ai/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-ai",
+          "sha256": "a56e3b0fa4ad4f8eda8604f9697d152f02aa7ba0c258163b4d95ef621bfaf60c"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\core-engine\\tasks.md",
+          "source_relative": "openspec/changes/core-engine/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "core-engine",
+          "sha256": "dd34284b3cd776b19fa9b9cc5cd08fd7c23978794bcc3a6477c03de1d4fe9bf2"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-main\\tasks.md",
+          "source_relative": "openspec/changes/ui-main/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-main",
+          "sha256": "e278a152bda072c91c9ee7b578fdf8e51db81386ea55f4f1ade0fcebc5af2d8a"
+        },
+        {
+          "source_path": "F:\\person\\win-powershell.feat-issue-1\\openspec\\changes\\ui-setup\\tasks.md",
+          "source_relative": "openspec/changes/ui-setup/tasks.md",
+          "artifact_kind": "tasks",
+          "member": "ui-setup",
+          "sha256": "0f0aaaa41de1049532e81e5449d56af17c88d923e453a328c72790594ce06e97"
+        }
+      ]
+    }
+  },
+  "external_claude_enabled": false,
+  "adversarial": "auto",
+  "context_path": "F:\\person\\win-powershell.feat-issue-1\\CONTEXT.md",
+  "prior_decisions": [
+    {
+      "finding_id": "A-1",
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "设置页的「清空历史」现在按材料实施是一键永久删除全部历史：没有任何确认步骤，没有验收场景，清的还是核心层的命令历史库而依赖声明里没有核心执行层。要不要加二次确认？"
+    },
+    {
+      "finding_id": "A-2",
+      "finding_ids": [
+        "A-2"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "知识里写「AI key 用 DPAPI 加密存本地，不进 UI 层内存」，而本批设置页与引导的第一入口就是 key 输入框——用户填 key 时明文必然短暂经过界面层，字面承诺无法成立。这条安全条款按字面保留，还是改成可执行口径？"
+    },
+    {
+      "finding_id": "I-5",
+      "finding_ids": [
+        "I-5"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "产品定位是「给别人用的产品」，但小白用户最终拿到的安装产物是什么形态没有任何决定：知识里只写了「双击即用是硬要求」和仓库与提交身份，干净机器首次启动的验收没有可依赖的前置。"
+    },
+    {
+      "finding_id": "S-5",
+      "finding_ids": [
+        "S-5"
+      ],
+      "cycle": 1,
+      "decision": "A",
+      "question": "智能提示的数据源在术语与架构决定里都写明三路（本地命令签名库、常用外部工具、用户历史），当前改动只落地了签名库且未写取舍。本批补齐另两路，还是明示第一版只做签名库？"
+    },
+    {
+      "finding_id": "A-12",
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "cycle": 2,
+      "decision": "B",
+      "question": "主窗口只有一个输入框、同一个 Enter 键：中文需求要交给 AI，完整命令要直接经安全闸门执行——什么输入算命令、什么输入算中文需求，Enter 到底走哪条路？"
+    },
+    {
+      "finding_id": "A-17",
+      "finding_ids": [
+        "A-17",
+        "I-1"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "本批把 AI 降级触发扩大为「凡 AI 调用失败均回落」，流式中断也被卷入；而既有断流分支要求保留已收到的内容并提供重试入口。断流发生时两条验收互斥，必有一方过不了。"
+    },
+    {
+      "finding_id": "S-11",
+      "finding_ids": [
+        "S-11"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "三处口径不一致：任务清单与验收场景要求「需确认及以上」分级命令弹二次确认，界面条文只写危险命令才二次确认，旅程描述写「需确认/危险」都弹。同一条需确认级命令按哪处实施，都会让另一处验收失败。"
+    },
+    {
+      "finding_id": "S-12",
+      "finding_ids": [
+        "S-12"
+      ],
+      "cycle": 3,
+      "decision": "A",
+      "question": "旅程描述写「按 Enter 或采纳候选即直接执行」，验收场景写「选择后补全到输入框」，行为相反，无法同时验收。"
+    }
+  ],
+  "accepted_risks": [],
+  "review_mode": "delta",
+  "delta_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\delta",
+  "baseline_cycle": 4,
+  "ledger": [
+    {
+      "topic_id": "T1",
+      "title": "清空历史：无确认、无验收、依赖未声明",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-1",
+        "I-3",
+        "S-4"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T2",
+      "title": "key 不进 UI 内存与 key 输入框矛盾",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-2"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T3",
+      "title": "安装与分发形式没有着落",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T4",
+      "title": "智能提示数据源只落了签名库",
+      "disposition": "ruled",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-5"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T5",
+      "title": "设置数据存储无归属",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T6",
+      "title": "未识别命令的默认分级未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T7",
+      "title": "key 无效时不回落本地速查库",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-4"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T8",
+      "title": "分层诊断路由无条文与任务",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T9",
+      "title": "中止执行无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "S-3"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T10",
+      "title": "签名查询执行与编码归属未写明",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-5"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T11",
+      "title": "pwsh 探测到但启动失败无回退",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T12",
+      "title": "会话状态捕获机制未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T13",
+      "title": "手输命令执行路径无验收场景",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T14",
+      "title": "二次确认弹窗后果文案来源未定义",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-10"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T15",
+      "title": "「默认接入」与 BYOK 自配 key 的说法冲突",
+      "disposition": "adopted",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T16",
+      "title": "自填 base URL 无 key 外发警告",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "A-9"
+      ],
+      "note": "另开新意图：base URL 输入处明示「保存后 key 将发送至该地址」，并对非 https 地址给出提示"
+    },
+    {
+      "topic_id": "T17",
+      "title": "「已中止」未说明可能已部分执行",
+      "disposition": "out_of_scope",
+      "first_cycle": 1,
+      "last_cycle": 1,
+      "finding_ids": [
+        "I-4"
+      ],
+      "note": "另开新意图：「已中止」标注补充「命令可能已部分执行」的提示与结果检查引导"
+    },
+    {
+      "topic_id": "T18",
+      "title": "Enter 交给 AI 还是执行无判别规则",
+      "disposition": "ruled",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-12",
+        "S-10"
+      ],
+      "note": "B"
+    },
+    {
+      "topic_id": "T19",
+      "title": "手输需确认命令缺确认衔接",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-11"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T20",
+      "title": "清空历史的上游契约未定义",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-13",
+        "S-7"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T21",
+      "title": "签名查询内部执行污染用户历史",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-14"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T22",
+      "title": "ui-setup 依赖行漏了 ui-main",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T23",
+      "title": "确认弹窗后果文案闸门无条文",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-8"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T24",
+      "title": "安装程序打包缺 design 决定",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "S-9"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T25",
+      "title": "中止命令致会话状态变化丢失",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-15"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T26",
+      "title": "AI 降级触发清单漏超时等服务端失败",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "A-16"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T27",
+      "title": "第一版范围枚举漏安装程序打包",
+      "disposition": "adopted",
+      "first_cycle": 2,
+      "last_cycle": 2,
+      "finding_ids": [
+        "I-6"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T28",
+      "title": "AI 回答中途断流时：是回落本地速查库，还是保留已生成内容等待重试？",
+      "disposition": "out_of_scope",
+      "first_cycle": 3,
+      "last_cycle": 4,
+      "finding_ids": [
+        "A-17",
+        "I-1",
+        "S-13",
+        "A-19"
+      ],
+      "note": "另开新意图：在 core-ai 的 local-knowledge spec 速查库兜底条文明确「连接建立后未收到任何增量即断开」的归属（按尚未产生内容处理走回落速查库，或先走断流重试、连续若干次仍无增量再回落），并同步 ui-main 断流条目"
+    },
+    {
+      "topic_id": "T29",
+      "title": "「需确认」级命令在卡片上点击执行时：还要不要弹二次确认？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-11"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T30",
+      "title": "在候选列表里选中一条命令：是直接执行，还是先补全到输入框？",
+      "disposition": "ruled",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "S-12"
+      ],
+      "note": "A"
+    },
+    {
+      "topic_id": "T31",
+      "title": "本地模式标注未覆盖全部回落场景",
+      "disposition": "adopted",
+      "first_cycle": 3,
+      "last_cycle": 3,
+      "finding_ids": [
+        "I-2"
+      ],
+      "note": "采纳记录：仅记录采纳清单，未经批准核对"
+    },
+    {
+      "topic_id": "T32",
+      "title": "卸载验证并入 Q5 但清单无此内容",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "S-14",
+        "A-18"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    },
+    {
+      "topic_id": "T33",
+      "title": "诊断的 AI 兜底失败时界面行为无条文",
+      "disposition": "adopted",
+      "first_cycle": 4,
+      "last_cycle": 4,
+      "finding_ids": [
+        "I-1"
+      ],
+      "note": "采纳记录：批准时只核对改动未越出声明文件"
+    }
+  ],
+  "trend": [
+    {
+      "cycle": 1,
+      "blocking_questions": 4,
+      "mainline_questions": 4,
+      "recommended": 11,
+      "new_topics": 17
+    },
+    {
+      "cycle": 2,
+      "blocking_questions": 1,
+      "mainline_questions": 1,
+      "recommended": 9,
+      "new_topics": 10
+    },
+    {
+      "cycle": 3,
+      "blocking_questions": 3,
+      "mainline_questions": 2,
+      "recommended": 1,
+      "new_topics": 4
+    },
+    {
+      "cycle": 4,
+      "blocking_questions": 0,
+      "mainline_questions": 0,
+      "recommended": 3,
+      "new_topics": 2
+    }
+  ],
+  "k_focus_mode": "diff",
+  "k_focus_reason": "本批 K 相对 origin/main（取自origin/HEAD（没有 dev 分支））的 merge-base（7b3533bebc21）的改动",
+  "k_focus_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\k-focus",
+  "k_unchanged": false,
+  "skip_intent_reviewer": false,
+  "user_material": {
+    "path": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\user-material\\material.md",
+    "record": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\user-material\\material.json",
+    "changes": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\user-material\\changes.diff",
+    "needs_review": true
+  },
+  "structure_judgement_required": true,
+  "tracks": [
+    {
+      "track": "K",
+      "shape": "knowledge",
+      "run_id": "run_5e618f786577464ca426996a120612f9",
+      "run_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\runs\\run_5e618f786577464ca426996a120612f9",
+      "corpus_list": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\runs\\run_5e618f786577464ca426996a120612f9\\corpus-files.txt",
+      "file_count": 2,
+      "baseline_count": 0
+    },
+    {
+      "track": "O",
+      "shape": "openspec",
+      "run_id": "run_4baec8b9e6ab49a1aa11c71173e9c655",
+      "run_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\runs\\run_4baec8b9e6ab49a1aa11c71173e9c655",
+      "corpus_list": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\reviews\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\runs\\run_4baec8b9e6ab49a1aa11c71173e9c655\\corpus-files.txt",
+      "file_count": 32,
+      "baseline_count": 2
+    }
+  ],
+  "intent_batch": "mvp-shell",
+  "members": [
+    {
+      "name": "core-ai",
+      "kind": "change"
+    },
+    {
+      "name": "core-engine",
+      "kind": "change"
+    },
+    {
+      "name": "ui-main",
+      "kind": "change"
+    },
+    {
+      "name": "ui-setup",
+      "kind": "change"
+    },
+    {
+      "name": "qa",
+      "kind": "qa"
+    },
+    {
+      "name": "issue-1",
+      "kind": "issue"
+    },
+    {
+      "name": "issue-2",
+      "kind": "issue"
+    },
+    {
+      "name": "issue-3",
+      "kind": "issue"
+    },
+    {
+      "name": "issue-4",
+      "kind": "issue"
+    },
+    {
+      "name": "issue-5",
+      "kind": "issue"
+    }
+  ],
+  "scenario_hints": [],
+  "verification_summary": {
+    "counts": {
+      "基础回归": 12,
+      "专项回归": 29,
+      "本次验证": 0,
+      "未标注": 5
+    },
+    "baseline": [
+      "core-ai [S1]（openspec/changes/core-ai/specs/ai-gateway/spec.md）",
+      "core-ai [S6]（openspec/changes/core-ai/specs/command-assistance/spec.md）",
+      "core-ai [S7]（openspec/changes/core-ai/specs/local-knowledge/spec.md）",
+      "core-engine [S1]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S2]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S3]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S4]（openspec/changes/core-engine/specs/command-execution/spec.md）",
+      "core-engine [S9]（openspec/changes/core-engine/specs/safety-gate/spec.md）",
+      "core-engine [S10]（openspec/changes/core-engine/specs/safety-gate/spec.md）",
+      "core-engine [S6]（openspec/changes/core-engine/specs/safety-gate/spec.md）",
+      "core-engine [S7]（openspec/changes/core-engine/specs/safety-gate/spec.md）",
+      "core-engine [S8]（openspec/changes/core-engine/specs/safety-gate/spec.md）"
+    ],
+    "issues": [],
+    "error": null
+  },
+  "issue_materials": {
+    "carrier": "ko+issue",
+    "requested": [
+      1
+    ],
+    "comment_issues": [
+      1
+    ],
+    "snapshot_dir": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\intake\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5",
+    "files": {
+      "1": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\intake\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\issue-1.md",
+      "2": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\intake\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\issue-2.md",
+      "3": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\intake\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\issue-3.md",
+      "4": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\intake\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\issue-4.md",
+      "5": "F:\\person\\win-powershell.feat-issue-1\\.align-flow\\intake\\rvw_dde35c8f78e354cf3ca02adda402fa06\\cycles\\5\\issue-5.md"
+    },
+    "fingerprint": {
+      "source": "b252b25ec0fba98c11618a32875e79342fbc461eb8fea77f79b5974cfebf27c9",
+      "bodies": "32c03bc57b7a4b786569b36701083601e61a4c0aaf32e2a978ee7d1e558a1a48",
+      "comments": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "unread": [],
+    "report_lines": [],
+    "acceptance_gaps": []
+  },
+  "preflight_signature": "07e07a9d8b3cf46600878f60702eb56bf256c260a3eee2bcd31f2fe99d9c0ee0"
+}

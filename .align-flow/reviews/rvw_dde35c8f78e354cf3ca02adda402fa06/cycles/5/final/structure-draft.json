@@ -1,0 +1,9 @@
+{
+  "level": "inform",
+  "reason": "降级触发场景清单由各 change 在各自 proposal 里分别枚举，本轮为对齐回落口径同时改了 core-ai、ui-main、ui-setup 三处 proposal，属同一规则多处人工同步维护；但本轮 6 条发现各有直接修法、没有一条由该决定引出，先在报告靠前位置提醒，不升级为待决问题，建议后续再扩展触发场景时把清单收拢到 core-ai 单一来源。",
+  "premise": "AI 不可用（本地模式）的触发场景清单分散写在 core-ai、ui-main、ui-setup 等各 change 的 proposal 条文里，做法成立依赖每新增或对齐一个触发场景都要同时改多处并保持口径一致。",
+  "inform_because": "no_finding",
+  "findings": [],
+  "change": "只改本仓库即可：在 core-ai 的 proposal/design 把「AI 不可用的触发场景清单与本地模式状态」定为单一来源并写明归属，ui-main、ui-setup、core-engine 的对应条文改为引用该清单，不再各自枚举。",
+  "advice": "keep"
+}
