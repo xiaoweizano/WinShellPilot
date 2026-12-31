@@ -25,7 +25,9 @@
 - 编码：优先通过启动参数强制 UTF-8 输出；对 5.1 按控制台代码页检测做 GBK 解码兜底。
 - 中止：执行任务持有子进程句柄，中止时结束整个进程树；被中止的命令不捕获状态变化，会话状态以最后一条完成的命令为准。
 - 历史用 SQLite（rusqlite），按标签页会话组织；库文件放用户数据目录的应用专属文件夹（与 ui-setup design 的用户数据目录决定一致），与安装目录分离。
-- 引号转义兜底：对含复杂嵌套引号的命令改走临时脚本文件执行（对应 architecture.md 待验证项，验证后定稿）。
+- 引号转义兜底：对含复杂嵌套引号的命令改走临时脚本文件执行（对应 architecture.md 待验证项，验证后定稿）——第一版未实现，含复杂嵌套引号的命令按 `-Command` 单参数传文本的转义处理，行为列为待验证项。
+- 签名缓存：历史 SQLite 库内 `signature_cache` 表存探测结果；核心内部探测 `run_signature_probe`（Get-Command，Out-String 文本）与 `run_command_signature_probe`（Get-Command + Get-Help，结构化 JSON）走执行内核同一管线，不写历史、不进确认（内部调用旁路），只写签名缓存；库文件放用户数据目录的应用专属文件夹。
+- 外部工具风险分级：reg/net/sc/schtasks/taskkill 等外部工具不细分子命令、整体从严判「危险」（只读用法如 reg query 也需二次确认；fail-safe 从严）。
 - 状态归属：会话状态只归内核；AI 层与 UI 只读查询。
 
 ## Risks / Trade-offs

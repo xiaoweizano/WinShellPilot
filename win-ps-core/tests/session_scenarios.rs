@@ -1,5 +1,7 @@
 //! S2：工作目录与环境变量跨命令保持（基础回归）。
 
+mod common;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -7,20 +9,6 @@ use std::path::PathBuf;
 use win_ps_core::executor::{spawn_execution, SpawnSpec};
 use win_ps_core::probe;
 use win_ps_core::{resolve_shell_from_env, SessionState};
-
-fn scenario_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "win-ps-core-s2-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 fn spec_with(
     shell_path: PathBuf,
@@ -45,7 +33,7 @@ fn spec_with(
 #[tokio::test]
 async fn s2_cwd_and_env_persist_across_commands() {
     let shell = resolve_shell_from_env().expect("shell must resolve");
-    let root = scenario_dir("root");
+    let root = common::temp_dir("s2-root");
     let sub = root.join("sub-dir");
     fs::create_dir_all(&sub).unwrap();
 
@@ -116,13 +104,6 @@ async fn s2_probe_lines_are_hidden_from_user_output() {
 
 // ==================== S4：编码适配 ====================
 
-fn system_powershell_51() -> PathBuf {
-    let root = std::env::var_os("SystemRoot").expect("SystemRoot must exist on Windows");
-    let path = PathBuf::from(root).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
-    assert!(path.is_file(), "system powershell.exe missing: {path:?}");
-    path
-}
-
 /// S4 THEN：5.1 会话输出固定中文文本，返回的 UTF-8 输出与原中文一致、无替换字符。
 ///
 /// 管线前缀强制 UTF-8；若前缀失效（输出 GBK），解码侧代码页兕底接住，
@@ -130,7 +111,7 @@ fn system_powershell_51() -> PathBuf {
 #[tokio::test]
 async fn s4_powershell_51_chinese_output_is_clean_utf8() {
     let spec = spec_with(
-        system_powershell_51(),
+        common::system_powershell(),
         "Write-Output '中文输出测试，编码适配检查'".to_string(),
         None,
         HashMap::new(),
@@ -156,7 +137,7 @@ async fn s4_powershell_51_chinese_output_is_clean_utf8() {
 #[tokio::test]
 async fn s4_falls_back_to_ansi_codepage_when_output_is_gbk() {
     let spec = spec_with(
-        system_powershell_51(),
+        common::system_powershell(),
         "[Console]::OutputEncoding=[System.Text.Encoding]::GetEncoding(936); Write-Output '中文输出测试GBK兕底'".to_string(),
         None,
         HashMap::new(),

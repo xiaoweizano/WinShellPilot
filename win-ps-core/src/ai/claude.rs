@@ -93,23 +93,35 @@ impl Provider for ClaudeProvider {
             }
 
             let url = format!("{}/v1/messages", self.base_url.trim_end_matches('/'));
-            let resp = self
-                .client
-                .post(&url)
-                .header("x-api-key", &self.api_key)
-                .header("anthropic-version", ANTHROPIC_VERSION)
-                .json(&body)
-                .send()
-                .await;
-            let resp = match resp {
-                Ok(r) => r,
-                Err(e) if e.is_timeout() => {
+            // 请求阶段整体超时（发出请求到收到响应头）：服务端 TCP 可连但不回响应头时兜底
+            let sent = tokio::time::timeout(
+                options.request_timeout,
+                self.client
+                    .post(&url)
+                    .header("x-api-key", &self.api_key)
+                    .header("anthropic-version", ANTHROPIC_VERSION)
+                    .json(&body)
+                    .send(),
+            )
+            .await;
+            let resp = match sent {
+                Err(_elapsed) => {
+                    return Err(AiError::RequestFailed {
+                        kind: RequestFailureKind::Timeout,
+                        message: format!(
+                            "AI 请求超时：{:?} 内未收到响应头",
+                            options.request_timeout
+                        ),
+                    });
+                }
+                Ok(Ok(r)) => r,
+                Ok(Err(e)) if e.is_timeout() => {
                     return Err(AiError::RequestFailed {
                         kind: RequestFailureKind::Timeout,
                         message: format!("AI 请求超时：{e}"),
                     });
                 }
-                Err(e) => {
+                Ok(Err(e)) => {
                     return Err(AiError::RequestFailed {
                         kind: RequestFailureKind::Network,
                         message: format!("AI 请求失败：{e}"),

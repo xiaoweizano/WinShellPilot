@@ -1,6 +1,7 @@
 //! 非 key 设置统一存储（spec「设置数据存储」，S10）：provider、模型名、
-//! 代理与「已完成引导」标记，明文 JSON 存用户数据目录的应用专属文件夹；
-//! 与 key 文件分离（key 在 `keystore`，DPAPI 加密）。
+//! 代理、「OpenAI 兼容」自定义 base URL 与「已完成引导」标记，明文 JSON
+//! 存用户数据目录的应用专属文件夹；与 key 文件分离（key 在 `keystore`，
+//! DPAPI 加密）。
 
 use std::path::PathBuf;
 
@@ -20,6 +21,10 @@ pub struct AppSettings {
     /// HTTP 代理地址（如 `http://127.0.0.1:7890`；`None`/空 = 直连）。
     #[serde(default)]
     pub proxy: Option<String>,
+    /// 自定义 base URL（「OpenAI 兼容（自定义 base URL）」预设用；
+    /// `None`/空 = 用预设自带的 base URL）。
+    #[serde(default)]
+    pub base_url: Option<String>,
     /// 「已完成引导」标记（与设置同存储，S10）。
     #[serde(default)]
     pub onboarded: bool,

@@ -37,7 +37,8 @@ pub struct ProviderPreset {
     pub default_model: &'static str,
 }
 
-/// 内置 provider 预设（OpenAI 兼容覆盖 DeepSeek/Kimi/通义/官方 GPT，Claude 单列）。
+/// 内置 provider 预设（OpenAI 兼容覆盖 DeepSeek/Kimi/通义/官方 GPT，另提供
+/// 自定义 base URL 的「OpenAI 兼容」预设；Claude 单列）。
 pub static PROVIDER_PRESETS: &[ProviderPreset] = &[
     ProviderPreset {
         id: "deepseek",
@@ -67,6 +68,15 @@ pub static PROVIDER_PRESETS: &[ProviderPreset] = &[
         base_url: "https://api.openai.com/v1",
         default_model: "gpt-4o-mini",
     },
+    // design 决定的「OpenAI 兼容（自定义 base URL）」预设：base URL 与模型名
+    // 由用户自填（预设里为空，网关按配置里的 base_url 装配；未填视为未配置）
+    ProviderPreset {
+        id: "openai-compatible",
+        label: "OpenAI 兼容（自定义 base URL）",
+        kind: ProviderKind::OpenAiCompatible,
+        base_url: "",
+        default_model: "",
+    },
     ProviderPreset {
         id: "claude",
         label: "Claude",
@@ -88,6 +98,9 @@ pub struct GatewayConfig {
     pub model: String,
     pub proxy: Option<String>,
     pub api_key: Option<String>,
+    /// 自定义 base URL（仅「OpenAI 兼容（自定义 base URL）」等需要自填地址的
+    /// 预设用；`None`/空 = 用预设自带 base URL）。
+    pub base_url: Option<String>,
 }
 
 impl GatewayConfig {
@@ -111,15 +124,38 @@ impl GatewayConfig {
             model,
             proxy: settings.proxy.clone().filter(|p| !p.trim().is_empty()),
             api_key,
+            base_url: settings
+                .base_url
+                .clone()
+                .filter(|b| !b.trim().is_empty()),
         }
     }
 
-    /// 是否构成「AI 已配置」：provider 是内置预设且 key 非空（与
-    /// `AiGateway::from_config` 装配 provider 的条件同源；界面层与测试
-    /// 共用这一判定，不各自重写）。
+    /// 生效的 base URL：配置里填了（trim 后非空）用它，否则用预设自带的
+    /// base URL（OpenAI 兼容与 Claude 都适用）。最终为空 = 未配置（如
+    /// 「OpenAI 兼容（自定义 base URL）」预设没填地址）。
+    pub fn resolved_base_url(&self) -> Option<String> {
+        let custom = self
+            .base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .map(str::to_string);
+        custom.or_else(|| {
+            provider_preset(&self.provider_id)
+                .map(|p| p.base_url)
+                .filter(|b| !b.trim().is_empty())
+                .map(str::to_string)
+        })
+    }
+
+    /// 是否构成「AI 已配置」：provider 是内置预设、key 非空且生效 base URL
+    /// 非空（与 `AiGateway::from_config` 装配 provider 的条件同源；界面层与
+    /// 测试共用这一判定，不各自重写）。
     pub fn is_configured(&self) -> bool {
         provider_preset(&self.provider_id).is_some()
             && self.api_key.as_deref().is_some_and(|k| !k.is_empty())
+            && self.resolved_base_url().is_some()
     }
 }
 
@@ -131,21 +167,23 @@ pub struct AiGateway {
 }
 
 impl AiGateway {
-    /// 用装配配置构造（生产入口；key 缺失或未知 provider 时 provider 为
-    /// `None`，所有 AI 调用按请求阶段失败处理，可走本地回落）。
+    /// 用装配配置构造（生产入口；key 缺失、未知 provider 或生效 base URL
+    /// 为空时 provider 为 `None`，所有 AI 调用按请求阶段失败处理，可走本地
+    /// 回落）。
     pub fn from_config(config: &GatewayConfig) -> Result<Self> {
         let provider: Option<SharedProvider> = match provider_preset(&config.provider_id) {
             None => None,
-            Some(preset) => match config.api_key.as_deref() {
-                Some(key) if !key.is_empty() => {
+            // 生效 base URL：配置里填了用填的，否则用预设；为空则视为未配置
+            Some(preset) => match (config.api_key.as_deref(), config.resolved_base_url()) {
+                (Some(key), Some(base_url)) if !key.is_empty() => {
                     let proxy = config.proxy.as_deref();
                     let provider: SharedProvider = match preset.kind {
                         ProviderKind::OpenAiCompatible => Arc::new(
-                            OpenAiProvider::with_proxy(preset.base_url, key, proxy)
+                            OpenAiProvider::with_proxy(base_url.as_str(), key, proxy)
                                 .map_err(ai_error_to_core)?,
                         ),
                         ProviderKind::Claude => Arc::new(
-                            ClaudeProvider::with_proxy(preset.base_url, key, proxy)
+                            ClaudeProvider::with_proxy(base_url.as_str(), key, proxy)
                                 .map_err(ai_error_to_core)?,
                         ),
                     };
@@ -303,14 +341,15 @@ impl AiGateway {
             parse_generated_command,
             parse_retry_prompt(),
             // AI 不可用（未配 key、断网、认证失败、配额不足、请求阶段的
-            // 超时与服务端错误）→ 自动回落本地速查库，标注本地模式（S7）
-            |e| {
-                e.fallback_eligible().then(|| {
-                    GenerationOutcome::Local(LocalGeneration {
-                        query: request.to_string(),
-                        entries: cheat_search(request).into_iter().map(|m| m.entry).collect(),
-                    })
-                })
+            // 超时与服务端错误）→ 自动回落本地速查库，标注本地模式（S7）；
+            // 带上失败类别：界面据此给出「key 无效，去设置」等明确提示
+            |e| match e {
+                AiError::RequestFailed { kind, .. } => Some(GenerationOutcome::Local(LocalGeneration {
+                    query: request.to_string(),
+                    entries: cheat_search(request).into_iter().map(|m| m.entry).collect(),
+                    failure_kind: *kind,
+                })),
+                _ => None,
             },
             |partial| GenerationOutcome::Interrupted { partial },
             GenerationOutcome::Ai,
@@ -366,6 +405,9 @@ pub struct LocalGeneration {
     pub query: String,
     /// 命中的速查库条目（命中关键词更长者在前；可能为空 = 库中无匹配）。
     pub entries: Vec<&'static CheatEntry>,
+    /// 触发本地回落的请求阶段失败类别（界面据此给明确提示：认证失败 →
+    /// 「key 无效，去设置」；未配置 key 等其它类别沿用本地模式标注）。
+    pub failure_kind: RequestFailureKind,
 }
 
 /// AI 生成的命令卡片数据（design：命令、解释段落数组、风险标签）。
@@ -585,4 +627,142 @@ pub fn parse_generated_command(text: &str) -> std::result::Result<GeneratedComma
         segments,
         risk_tags,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::provider::{BoxFuture, Provider};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn config(provider_id: &str, api_key: Option<&str>, base_url: Option<&str>) -> GatewayConfig {
+        GatewayConfig {
+            provider_id: provider_id.to_string(),
+            model: "m".into(),
+            proxy: None,
+            api_key: api_key.map(str::to_string),
+            base_url: base_url.map(str::to_string),
+        }
+    }
+
+    /// 预设列表包含 design 决定的「OpenAI 兼容（自定义 base URL）」，预设里
+    /// 的 base URL 与默认模型为空（由用户自填）。
+    #[test]
+    fn preset_list_has_openai_compatible_with_empty_base_url() {
+        let preset = provider_preset("openai-compatible").expect("应有自定义 base URL 预设");
+        assert_eq!(preset.label, "OpenAI 兼容（自定义 base URL）");
+        assert_eq!(preset.kind, ProviderKind::OpenAiCompatible);
+        assert_eq!(preset.base_url, "");
+        assert_eq!(preset.default_model, "");
+    }
+
+    /// 生效 base URL：填了用填的（trim），否则用预设；最终为空视为未配置。
+    #[test]
+    fn resolved_base_url_prefers_custom_then_preset() {
+        // 预设自带 base URL 的 provider：空配置 → 用预设；填了 → 用填的
+        let deepseek = config("deepseek", None, None);
+        assert_eq!(
+            deepseek.resolved_base_url().as_deref(),
+            Some("https://api.deepseek.com/v1")
+        );
+        let custom = config("deepseek", None, Some("  https://proxy.example.com/v1  "));
+        assert_eq!(
+            custom.resolved_base_url().as_deref(),
+            Some("https://proxy.example.com/v1"),
+            "填了自定义地址就用填的（trim 后）"
+        );
+        // Claude 同样支持自定义 base URL
+        let claude = config("claude", None, Some("https://claude.example.com"));
+        assert_eq!(
+            claude.resolved_base_url().as_deref(),
+            Some("https://claude.example.com")
+        );
+        // 自定义预设：没填 base URL → None（视为未配置）
+        let compatible = config("openai-compatible", None, None);
+        assert_eq!(compatible.resolved_base_url(), None);
+        let compatible_blank = config("openai-compatible", None, Some("   "));
+        assert_eq!(compatible_blank.resolved_base_url(), None, "空白视为没填");
+    }
+
+    /// is_configured：预设存在 && key 非空 && 生效 base URL 非空。
+    #[test]
+    fn is_configured_requires_key_and_resolved_base_url() {
+        assert!(config("deepseek", Some("sk-x"), None).is_configured());
+        assert!(config(
+            "openai-compatible",
+            Some("sk-x"),
+            Some("https://proxy.example.com/v1")
+        )
+        .is_configured());
+        assert!(
+            !config("openai-compatible", Some("sk-x"), None).is_configured(),
+            "自定义预设没填 base URL → 未配置"
+        );
+        assert!(!config("openai-compatible", None, Some("https://x/v1")).is_configured());
+        assert!(!config("deepseek", Some(""), None).is_configured());
+        assert!(!config("unknown", Some("sk-x"), None).is_configured());
+    }
+
+    /// from_config 与 is_configured 同口径：自定义 base URL 预设填了地址且
+    /// 有 key 才装配 provider；没填地址时 provider 为 None。
+    #[test]
+    fn from_config_matches_is_configured() {
+        let ok = AiGateway::from_config(&config(
+            "openai-compatible",
+            Some("sk-x"),
+            Some("https://proxy.example.com/v1"),
+        ))
+        .expect("自定义 base URL 网关构造必成功");
+        assert!(ok.is_configured());
+        let missing = AiGateway::from_config(&config("openai-compatible", Some("sk-x"), None))
+            .expect("空 base URL 也构造成功（按未配置处理）");
+        assert!(!missing.is_configured(), "没填 base URL 视为未配置");
+    }
+
+    /// 认证失败回落本地时带回失败类别（界面据此给「key 无效，去设置」提示）。
+    struct AuthFailProvider {
+        calls: AtomicUsize,
+    }
+
+    impl Provider for AuthFailProvider {
+        fn name(&self) -> &'static str {
+            "auth-fail"
+        }
+
+        fn chat_stream<'a>(
+            &'a self,
+            _messages: &'a [ChatMessage],
+            _options: &'a ChatOptions,
+            _on_delta: &'a mut (dyn FnMut(&str) + Send),
+        ) -> BoxFuture<'a, std::result::Result<String, AiError>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let err = AiError::RequestFailed {
+                kind: RequestFailureKind::Auth,
+                message: "HTTP 401".into(),
+            };
+            Box::pin(async move { Err(err) })
+        }
+    }
+
+    #[tokio::test]
+    async fn local_fallback_carries_failure_kind() {
+        let provider = Arc::new(AuthFailProvider {
+            calls: AtomicUsize::new(0),
+        });
+        let gateway = AiGateway::from_provider(provider.clone(), "m");
+        let outcome = gateway
+            .generate_command("查一下端口占用")
+            .await
+            .expect("请求阶段失败回落为结果而非错误");
+        let GenerationOutcome::Local(local) = outcome else {
+            panic!("应回落本地：{outcome:?}")
+        };
+        assert_eq!(local.failure_kind, RequestFailureKind::Auth, "带回失败类别");
+        assert_eq!(local.query, "查一下端口占用");
+        assert_eq!(
+            provider.calls.load(Ordering::SeqCst),
+            1,
+            "认证失败不重试（重试无意义）"
+        );
+    }
 }

@@ -13,13 +13,14 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use crate::setup::{
     connection_failure, default_provider_id, is_known_provider, AiConfigForm, ConnectionFailureKind,
-    ConnectionTest, KeyStatus, OnboardingState, OnboardingStep, SettingsView,
-    CLEAR_HISTORY_CANCELLED_FEEDBACK, CLEAR_HISTORY_DONE_FEEDBACK,
+    ConnectionTest, KeyStatus, OnboardingState, OnboardingStep, SettingsView, AUTH_INVALID_NOTICE,
+    CLEAR_HISTORY_CANCELLED_FEEDBACK, CLEAR_HISTORY_DONE_FEEDBACK, LOCAL_FALLBACK_HINT,
+    LOCAL_MODE_HINT,
 };
 use crate::suggest::{SuggestionItem, SuggestSource};
 use crate::table::{parse_rows, OutputRow};
-use win_ps_core::ai::gateway::{provider_preset, AiGateway, DiagnosisInput, GatewayConfig, GenerationOutcome};
-use win_ps_core::ai::AiError;
+use win_ps_core::ai::gateway::{AiGateway, DiagnosisInput, GatewayConfig, GenerationOutcome};
+use win_ps_core::ai::{AiError, RequestFailureKind};
 use win_ps_core::classify::RiskLevel;
 use win_ps_core::diagnose::{route_diagnosis, RoutedDiagnosis};
 use win_ps_core::executor::{Aborter, ExecEvent, ExecutionMeta, StreamKind};
@@ -204,6 +205,9 @@ pub struct TabState {
     pub suggestions: Vec<SuggestionItem>,
     /// 当前选中的候选下标（键盘/点击选择）。
     pub suggestion_index: usize,
+    /// 界面提示（AI 生成未命中/解析失败、执行入口失败等可见反馈；
+    /// 新一轮请求开始时清掉）。
+    pub notice: Option<String>,
     /// 失败诊断（S4/S11：执行失败后填充；新执行开始时清空）。
     pub diagnosis: Option<DiagnosisView>,
     /// 最近一次失败诊断的输入（命令、退出码、报错文本）：诊断流式中断后的
@@ -225,6 +229,17 @@ impl TabState {
 
 /// 提示防抖间隔（输入停顿后经此间隔才查询候选，毫秒级且离线可用）。
 const SUGGEST_DEBOUNCE_MS: u64 = 150;
+
+/// 签名库后台探测在途时的重查间隔（先展示毫秒级候选，探测完成后补齐签名候选）。
+const SUGGEST_PROBE_RETRY_MS: u64 = 600;
+/// 后台探测在途时的最多重查次数（约 4.8 秒；探测完成或输入已变即提前结束）。
+const SUGGEST_PROBE_RETRIES: usize = 8;
+
+/// 速查库未命中反馈（本地模式无卡片可展示，不静默返回）。
+const LOCAL_NOT_FOUND_NOTICE: &str =
+    "未找到匹配的本地速查条目：请配置 AI 后重试，或在设置里检查 AI 配置";
+/// AI 结构化解析两次失败反馈（不建卡片，不静默返回）。
+const PARSE_FAILED_NOTICE: &str = "AI 回复无法解析（已重试一次）：请稍后重试";
 
 /// AI 网关装配入口（ui-setup）：保存设置后即时重建网关（S2：修改保存后即时
 /// 生效），连通测试按表单值装配网关。
@@ -359,8 +374,32 @@ fn apply<F: FnOnce(&mut Inner)>(inner: &Arc<Mutex<Inner>>, f: F) {
     }
 }
 
-/// 表单初始值：已保存的 provider / 模型名 / 代理；key 输入框不预填（界面不
-/// 保留 key 副本，已保存的 key 只经核心加密存储读取）。
+/// 提示候选写回发起输入的标签（按稳定标签 id，不按会变动的 active 下标）。
+///
+/// `keep_index` 为真时保留当前选中下标（夹回候选范围），否则重置为 0。
+fn write_suggestions(
+    inner: &Arc<Mutex<Inner>>,
+    tab_id: Option<u64>,
+    items: Vec<SuggestionItem>,
+    keep_index: bool,
+) {
+    apply(inner, |g| {
+        let Some(tab) = tab_id.and_then(|id| g.tab_mut(id)) else {
+            return;
+        };
+        tab.suggestions = items;
+        if keep_index {
+            tab.suggestion_index = tab
+                .suggestion_index
+                .min(tab.suggestions.len().saturating_sub(1));
+        } else {
+            tab.suggestion_index = 0;
+        }
+    });
+}
+
+/// 表单初始值：已保存的 provider / 模型名 / 代理 / 自定义 base URL；key 输入框
+/// 不预填（界面不保留 key 副本，已保存的 key 只经核心加密存储读取）。
 fn form_from_settings(settings: &AppSettings) -> AiConfigForm {
     AiConfigForm {
         provider: settings
@@ -371,14 +410,19 @@ fn form_from_settings(settings: &AppSettings) -> AiConfigForm {
         key_input: String::new(),
         model: settings.model.clone().unwrap_or_default(),
         proxy: settings.proxy.clone().unwrap_or_default(),
+        base_url: settings.base_url.clone().unwrap_or_default(),
     }
 }
 
-/// 已保存 key 的脱敏状态：按核心同一判定（provider 是内置预设且存有该 provider
-/// 的非空 key 才算已配置，与网关装配同口径）。
-fn key_status_of(keystore: &ApiKeyStore, provider: &str) -> KeyStatus {
+/// 已保存 key 的脱敏状态：按核心同一判定（provider 是内置预设、存有该 provider
+/// 的非空 key、且生效 base URL 非空才算已配置，与网关装配同口径）。
+fn key_status_of(keystore: &ApiKeyStore, provider: &str, base_url: Option<&str>) -> KeyStatus {
     let settings = AppSettings {
         provider: Some(provider.to_string()),
+        base_url: base_url
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .map(str::to_string),
         ..Default::default()
     };
     if GatewayConfig::resolve(&settings, keystore).is_configured() {
@@ -410,7 +454,11 @@ impl Controller {
     pub fn new(config: ControllerConfig) -> Self {
         let settings = config.settings_store.load().unwrap_or_default();
         let form = form_from_settings(&settings);
-        let key_status = key_status_of(&config.keystore, &form.provider);
+        let key_status = key_status_of(
+            &config.keystore,
+            &form.provider,
+            Some(form.base_url.as_str()),
+        );
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 tabs: Vec::new(),
@@ -504,6 +552,7 @@ impl Controller {
 
     /// 引导「先不配置，直接使用」：写「已完成引导」标记并进入主界面（本地模式，S1）。
     /// 标记与设置同存储（核心 `AppSettings.onboarded`），再次启动不再出现引导。
+    /// 同时清空表单里可能已输入的 key（明文 key 不驻留界面层）。
     pub fn onboarding_skip(&self) {
         let mut settings = self.settings_store.load().unwrap_or_default();
         settings.onboarded = true;
@@ -512,6 +561,9 @@ impl Controller {
             g.onboarding_visible = false;
             g.onboarding_step = OnboardingStep::Welcome;
             g.settings_feedback.clear();
+            // 跳过引导：未保存的 key 明文不得留在界面层
+            g.form.key_input.clear();
+            reset_connection_test(g);
         });
     }
 
@@ -533,7 +585,11 @@ impl Controller {
     pub fn open_settings(&self) {
         let settings = self.settings_store.load().unwrap_or_default();
         let form = form_from_settings(&settings);
-        let key_status = key_status_of(&self.keystore, &form.provider);
+        let key_status = key_status_of(
+            &self.keystore,
+            &form.provider,
+            Some(form.base_url.as_str()),
+        );
         apply(&self.inner, |g| {
             g.settings_visible = true;
             g.form = form;
@@ -545,10 +601,15 @@ impl Controller {
     }
 
     /// 设置页「返回主界面」：关闭设置页。
+    ///
+    /// 不保存时也要把表单里尚未保存的 key 明文清掉（规范：key 不在界面层
+    /// 长期驻留或缓存），并作废旧连通测试结果。
     pub fn close_settings(&self) {
         apply(&self.inner, |g| {
             g.settings_visible = false;
             g.clear_history_confirm = false;
+            g.form.key_input.clear();
+            reset_connection_test(g);
         });
     }
 
@@ -580,7 +641,8 @@ impl Controller {
         if !is_known_provider(provider_id) {
             return;
         }
-        let key_status = key_status_of(&self.keystore, provider_id);
+        let base_url = self.inner.lock().expect("controller lock").form.base_url.clone();
+        let key_status = key_status_of(&self.keystore, provider_id, Some(base_url.as_str()));
         apply(&self.inner, |g| {
             g.form.provider = provider_id.to_string();
             g.key_status = key_status;
@@ -608,6 +670,15 @@ impl Controller {
     pub fn settings_proxy_changed(&self, text: &str) {
         apply(&self.inner, |g| {
             g.form.proxy = text.to_string();
+            reset_connection_test(g);
+        });
+    }
+
+    /// 自定义 base URL 变化（空 = 用预设自带 base URL；仅「OpenAI 兼容
+    /// （自定义 base URL）」预设需要填）。
+    pub fn settings_base_url_changed(&self, text: &str) {
+        apply(&self.inner, |g| {
+            g.form.base_url = text.to_string();
             reset_connection_test(g);
         });
     }
@@ -645,9 +716,8 @@ impl Controller {
                 }
                 Err(FormTestError::Ai(e)) => {
                     let kind = connection_failure(&e, has_proxy);
-                    let address = provider_preset(&config.provider_id)
-                        .map(|p| p.base_url.to_string())
-                        .unwrap_or_default();
+                    // 失败信息带生效的实际请求地址（自定义 base URL 也按实际值展示）
+                    let address = config.resolved_base_url().unwrap_or_default();
                     let detail = if address.is_empty() {
                         e.to_string()
                     } else {
@@ -678,6 +748,7 @@ impl Controller {
             provider: Some(form.provider.trim().to_string()),
             model: (!form.model.trim().is_empty()).then(|| form.model.trim().to_string()),
             proxy: (!form.proxy.trim().is_empty()).then(|| form.proxy.trim().to_string()),
+            base_url: (!form.base_url.trim().is_empty()).then(|| form.base_url.trim().to_string()),
             onboarded: false,
         };
         let mut config = GatewayConfig::resolve(&settings, &self.keystore);
@@ -693,6 +764,18 @@ impl Controller {
         let configured = self.gateway().is_configured();
         let fallback = self.inner.lock().expect("controller lock").ai_fallback;
         !configured || fallback
+    }
+
+    /// 主界面本地模式提示文案（P3）：已配置 key 但请求失败回落时用回落文案，
+    /// 否则用未配置/不可用提示；避免对已配置用户说「去设置里配置后即可启用 AI」。
+    pub fn local_mode_hint(&self) -> &'static str {
+        let configured = self.gateway().is_configured();
+        let fallback = self.inner.lock().expect("controller lock").ai_fallback;
+        if configured && fallback {
+            LOCAL_FALLBACK_HINT
+        } else {
+            LOCAL_MODE_HINT
+        }
     }
 
     // ---------- 清空历史（ui-setup：S4） ----------
@@ -751,6 +834,8 @@ impl Controller {
         settings.provider = (!form.provider.trim().is_empty()).then(|| form.provider.trim().to_string());
         settings.model = (!form.model.trim().is_empty()).then(|| form.model.trim().to_string());
         settings.proxy = (!form.proxy.trim().is_empty()).then(|| form.proxy.trim().to_string());
+        // 自定义 base URL：空串存 None（用预设自带 base URL）
+        settings.base_url = (!form.base_url.trim().is_empty()).then(|| form.base_url.trim().to_string());
         if mark_onboarded {
             settings.onboarded = true;
         }
@@ -776,7 +861,11 @@ impl Controller {
         }
         let configured = gateway.is_configured();
         *self.gateway.write().expect("gateway lock") = Arc::new(gateway);
-        let key_status = key_status_of(&self.keystore, &config.provider_id);
+        let key_status = key_status_of(
+            &self.keystore,
+            &config.provider_id,
+            settings.base_url.as_deref(),
+        );
         apply(&self.inner, |g| {
             g.form.key_input.clear();
             g.key_status = key_status;
@@ -825,14 +914,23 @@ impl Controller {
             if inner.lock().expect("controller lock").suggest_seq != generation {
                 return;
             }
-            apply(&inner, |g| {
-                // 写回发起输入的标签（按稳定标签 id，不按会变动的 active 下标）
-                let Some(tab) = tab_id.and_then(|id| g.tab_mut(id)) else {
+            write_suggestions(&inner, tab_id, items, false);
+            // 签名库缓存无命中时后台已启动探测（毫秒级候选不等待 PowerShell）：
+            // 定时重查写入候选，直到探测结束（probe_pending 为假）或输入已变
+            for _ in 0..SUGGEST_PROBE_RETRIES {
+                if !source.probe_pending() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(SUGGEST_PROBE_RETRY_MS)).await;
+                if inner.lock().expect("controller lock").suggest_seq != generation {
                     return;
-                };
-                tab.suggestions = items;
-                tab.suggestion_index = 0;
-            });
+                }
+                let items = source.candidates(&prefix).await;
+                if inner.lock().expect("controller lock").suggest_seq != generation {
+                    return;
+                }
+                write_suggestions(&inner, tab_id, items, true);
+            }
         });
     }
 
@@ -946,6 +1044,7 @@ impl Controller {
                 pending_execution: None,
                 suggestions: Vec::new(),
                 suggestion_index: 0,
+                notice: None,
                 diagnosis: None,
                 last_diagnosis_input: None,
             });
@@ -1074,6 +1173,8 @@ impl Controller {
             apply(&inner, |g| {
                 if let Some(tab) = g.tab_mut(tab_id) {
                     tab.generating = true;
+                    // 新一轮请求开始：清掉上一条界面提示
+                    tab.notice = None;
                     tab.last_ai_request = Some(request_text.clone());
                 }
             });
@@ -1114,8 +1215,18 @@ impl Controller {
                         is_fix: false,
                     },
                     Ok(GenerationOutcome::Local(local)) => {
+                        // proposal：key 无效仍在使用 AI 时，卡片区域给出「key 无效，
+                        // 去设置」的明确提示（认证失败回落本地）；其它失败类别沿用
+                        // 本地模式标注与速查库命中/未命中口径。
+                        let auth_failed = local.failure_kind == RequestFailureKind::Auth;
+                        if auth_failed {
+                            tab.notice = Some(AUTH_INVALID_NOTICE.to_string());
+                        }
                         let Some(entry) = local.entries.first() else {
-                            // 速查库未命中：不建卡片（生成指示已收起）
+                            // 速查库未命中：不建卡片，给界面可见提示（生成指示已收起）
+                            if !auth_failed {
+                                tab.notice = Some(LOCAL_NOT_FOUND_NOTICE.to_string());
+                            }
                             return;
                         };
                         let classification = win_ps_core::classify(entry.command);
@@ -1143,8 +1254,11 @@ impl Controller {
                         partial,
                         is_fix: false,
                     },
-                    // 结构化解析两次失败（罕见）：无卡片，生成指示收起
-                    Err(_) => return,
+                    // 结构化解析两次失败（罕见）：无卡片，给界面可见提示（生成指示收起）
+                    Err(_) => {
+                        tab.notice = Some(PARSE_FAILED_NOTICE.to_string());
+                        return;
+                    }
                 };
                 tab.cards.push(card);
             });
@@ -1285,9 +1399,14 @@ impl Controller {
                         consequence,
                     );
                 }
-                Err(_) => {
-                    // 空命令 / 未知会话等入口错误：不改变输出区状态
-                    //（空文本提交在输入层已被拦住，此处仅兜底）。
+                Err(e) => {
+                    // 入口错误（空命令 / 未知会话等）：不改变输出区状态，
+                    // 但要给用户可见反馈（不静默失败）。
+                    apply(&inner, |g| {
+                        if let Some(tab) = g.tab_mut(tab_id) {
+                            tab.notice = Some(format!("执行失败：{e}"));
+                        }
+                    });
                 }
             }
         });
@@ -1411,6 +1530,7 @@ fn begin_streaming(inner: &Arc<Mutex<Inner>>, tab_id: u64, command: &str, card_i
         tab.pending_execution = None;
         tab.diagnosis = None; // 新执行开始，清掉上一次的失败诊断
         tab.last_diagnosis_input = None;
+        tab.notice = None; // 新执行开始，清掉上一条界面提示
         tab.output_command = command.to_string();
         tab.output_lines.clear();
         tab.output_rows.clear();

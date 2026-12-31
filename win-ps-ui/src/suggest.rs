@@ -3,13 +3,19 @@
 //!
 //! UI 侧数据源抽象为 trait 以便测试注入；生产实现装配 win-ps-core 的
 //! `suggest` 模块三路候选。候选含命令名、中文一句话说明与参数提示（S3）。
+//!
+//! 签名库候选只读缓存（毫秒级，不启动 PowerShell）；缓存无命中时在后台
+//! 启动一次探测（同一前缀在途时不重复），探测完成后由控制器定时重查补齐。
 
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use win_ps_core::ai::BoxFuture;
 use win_ps_core::history::HistoryStore;
-use win_ps_core::suggest::{external_tool_candidates, history_candidates, query_prefix_signatures};
+use win_ps_core::suggest::{
+    cached_prefix_signatures, external_tool_candidates, history_candidates, query_prefix_signatures,
+};
 
 /// 一条 UI 提示候选：命令名 + 中文一句话说明 + 参数提示（S3）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,12 +32,46 @@ pub struct SuggestionItem {
 pub trait SuggestSource: Send + Sync {
     /// 按前缀查询候选列表（顺序即展示顺序）。
     fn candidates(&self, prefix: &str) -> BoxFuture<'_, Vec<SuggestionItem>>;
+
+    /// 是否有后台签名探测在途（控制器据此定时重查候选；默认无探测）。
+    fn probe_pending(&self) -> bool {
+        false
+    }
 }
 
 /// 生产数据源：外部工具表 + 用户历史 + 命令签名库（core suggest 三路）。
 pub struct CoreSuggestSource {
     pub history: Arc<HistoryStore>,
     pub shell_path: PathBuf,
+}
+
+/// 后台签名探测的在途前缀集合（同一前缀在途时不重复启动探测）。
+///
+/// 进程内只有一个生产数据源实例；用模块级静态保存，不改结构体的字面量
+/// 构造（`main.rs` 与场景测试直接构造 `CoreSuggestSource { history, shell_path }`）。
+fn probe_in_flight() -> &'static Mutex<HashSet<String>> {
+    static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// 在途探测的登记守卫：探测任务结束（含异常展开）时移除前缀。
+struct ProbeGuard(String);
+
+impl Drop for ProbeGuard {
+    fn drop(&mut self) {
+        let mut set = probe_in_flight().lock().unwrap_or_else(|e| e.into_inner());
+        set.remove(&self.0);
+    }
+}
+
+/// 登记一个在途前缀并返回守卫；已有同前缀在途时返回 `None`（不重复启动）。
+fn claim_probe(prefix: &str) -> Option<ProbeGuard> {
+    let mut set = probe_in_flight().lock().unwrap_or_else(|e| e.into_inner());
+    if set.insert(prefix.to_string()) {
+        Some(ProbeGuard(prefix.to_string()))
+    } else {
+        None
+    }
 }
 
 /// 常用内置命令的中文一句话说明（帮助未安装时 Get-Help 的 Synopsis 会
@@ -134,13 +174,15 @@ impl SuggestSource for CoreSuggestSource {
                 }));
             }
 
-            // 命令签名库：首个 token 是命令名样式时按前缀查询
+            // 命令签名库：首个 token 是命令名样式时按前缀读缓存（毫秒级，不
+            // 启动 PowerShell）；缓存无命中时在后台启动一次探测，探测结果写回
+            // 签名缓存，下一次查询（控制器定时重查）即可命中。
             //（与核心探测同一命令名字符规则，不在 UI 另写一份）
             let head = prefix.split_whitespace().next().unwrap_or("");
             if win_ps_core::is_command_name(head) {
-                let infos =
-                    query_prefix_signatures(shell_path, head, Arc::clone(&history), 8).await;
-                for info in infos {
+                let cached = cached_prefix_signatures(&history, head, 8);
+                let cache_hit = !cached.is_empty();
+                for info in cached {
                     let detail = Self::parameter_hint(&info.parameters);
                     let description = display_synopsis(&info.name, &info.synopsis);
                     if !description.is_empty() || !detail.is_empty() {
@@ -151,10 +193,30 @@ impl SuggestSource for CoreSuggestSource {
                         });
                     }
                 }
+                if !cache_hit {
+                    // 后台探测（一次）：同一前缀在途时不重复启动
+                    if let Some(guard) = claim_probe(head) {
+                        let head = head.to_string();
+                        let history = Arc::clone(&history);
+                        let shell_path = shell_path.clone();
+                        tokio::spawn(async move {
+                            let _guard = guard;
+                            // 结果写回签名缓存；探测失败静默（与核心查询口径一致）
+                            let _ = query_prefix_signatures(shell_path, &head, history, 8).await;
+                        });
+                    }
+                }
             }
 
             out.truncate(8);
             out
         })
+    }
+
+    fn probe_pending(&self) -> bool {
+        !probe_in_flight()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
     }
 }

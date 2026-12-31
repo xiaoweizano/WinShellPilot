@@ -4,24 +4,6 @@
 每条：位置 / 问题 / 来源（MR 分支 · 成员 · 报告里的哪条）。来源里的「只报告」指 `feat/issue-1` 报告该成员「只报告的评审问题」条目（按 kind/severity + 问题短名对照）；行号已在 `feat/issue-1` 当前代码上核对过，问题都还在。
 越界改动（scope-creep）与不合格的小整理（tidy）不进台账（由用户在报告里确认）。
 
-## win-ps-core/src/classify.rs
-
-- `normalize_head`（classify.rs:141-145 与 :155-158）—— 死代码：注释宣称的「模块限定 Module\Command → Command」分支永不命中（前置的路径剥离已保证 `name` 不含 `\`），且剥路径做了两遍。来源：feat/issue-1 · core-engine 只报告（standards/smell/P3：normalize_head 永不命中）。
-
-## win-ps-core/src/executor.rs
-
-- `ExecutionMeta`（executor.rs:35-39）与 `ExecutionResult`（executor.rs:51-58）—— Data Clumps：`exit_code` / `aborted` / `duration` 三字段一组在两处平铺，gate 层收尾要手工拆开重组。来源：feat/issue-1 · core-engine 只报告（standards/smell/P3：Data Clumps）。
-- `spawn_execution`（executor.rs:182）—— `["-NoProfile", "-NonInteractive", "-Command"]` 与 shell.rs:91 各自字面写死，而 `ShellExecutable::base_args()` 没有调用方（见 shell.rs 节）。来源：feat/issue-1 · core-engine 只报告（standards/smell/P3：base_args 无调用方）。
-
-## win-ps-core/src/gate.rs
-
-- `run_and_finalize` 收尾处（gate.rs:251-256）—— 手工 `Some(ExecutionMeta { exit_code: result.exit_code, aborted: result.aborted, duration: result.duration })` 把 ExecutionResult 三字段拆开重组成 ExecutionMeta（上面 Data Clumps 的伴生）。来源：feat/issue-1 · core-engine 只报告（standards/smell/P3：Data Clumps）。
-
-## win-ps-core/src/shell.rs
-
-- `ShellExecutable::base_args()`（shell.rs:42-44）—— 全仓库无调用方（Speculative Generality）；启动参数实际在 shell.rs:91 与 executor.rs:182 字面写死。来源：feat/issue-1 · core-engine 只报告（standards/smell/P3：base_args 无调用方）。
-- `system_powershell`（shell.rs:76-79）—— `System32\WindowsPowerShell\v1.0\powershell.exe` 路径拼接与测试两处（session_scenarios.rs:119、shell_scenarios.rs:30）重复。来源：feat/issue-1 · core-engine 只报告（standards/smell/P2：测试夹具 temp_dir 与 System32 路径重复）。
-
 ## win-ps-core/src/history.rs
 
 - `record`（history.rs:139-142）与 `signature_upsert`（history.rs:171-174）—— `SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default()` 逐字重复（Duplicated Code）。来源：feat/issue-1 · core-engine 只报告（standards/smell/P3：Unix 时间戳重复）。
@@ -56,20 +38,7 @@
 
 ## win-ps-core/tests/history_scenarios.rs
 
-- `temp_db`（history_scenarios.rs:9-21）—— 与 shell_scenarios.rs:16、session_scenarios.rs:11、gate_scenarios.rs:69 / :94 重复的「temp_dir + pid + 纳秒时间戳」唯一目录构造（win-ps-core/tests/common/mod.rs:78 的 `temp_dir` 现成不用）。来源：feat/issue-1 · core-engine 只报告（standards/smell/P2：temp_dir 重复）。
 - `s12_clear_all_wipes_every_session_but_keeps_signature_cache`（history_scenarios.rs:194）—— 放在 S5/S13 的专项入口文件里且未列入对应表任何 expect，由 `cargo test -p win-ps-core --test history_scenarios` 带跑。来源：feat/issue-1 · core-engine 只报告（spec/wrong/P3：专项测试落位）。
-
-## win-ps-core/tests/shell_scenarios.rs
-
-- `scenario_dir`（shell_scenarios.rs:16-28）与 `system_powershell`（shell_scenarios.rs:30-35）—— 与 session_scenarios.rs:11 / :119、history_scenarios.rs:9、gate_scenarios.rs:69 / :94、shell.rs:76 重复（`common::temp_dir` 现成不用）。来源：feat/issue-1 · core-engine 只报告（standards/smell/P2：temp_dir 重复与 System32 路径重复）。
-
-## win-ps-core/tests/session_scenarios.rs
-
-- `scenario_dir`（session_scenarios.rs:11-23）与 `system_powershell_51`（session_scenarios.rs:119-124）—— 同上重复。来源：feat/issue-1 · core-engine 只报告（standards/smell/P2：temp_dir 重复与 System32 路径重复）。
-
-## win-ps-core/tests/gate_scenarios.rs
-
-- `test_engine`（gate_scenarios.rs:69-82）与 `make_target`（gate_scenarios.rs:94-106）—— 同上 temp_dir 唯一目录构造重复。来源：feat/issue-1 · core-engine 只报告（standards/smell/P2：temp_dir 重复）。
 
 ## win-ps-ui/tests/common/mod.rs
 

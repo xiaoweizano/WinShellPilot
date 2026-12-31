@@ -120,6 +120,7 @@ fn gateway_for(mock: &Arc<MockProvider>, configured: bool) -> AiGateway {
             model: String::new(),
             proxy: None,
             api_key: None,
+            base_url: None,
         })
         .expect("空配置网关构造必成功")
     }

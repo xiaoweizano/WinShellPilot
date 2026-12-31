@@ -1,24 +1,10 @@
 //! S5：查询最近历史（专项回归）。
 
-use std::path::PathBuf;
+mod common;
 
 use win_ps_core::history::{
     CommandSource, ExecutionStatus, HistoryStore, NewHistoryEntry,
 };
-
-fn temp_db(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "win-ps-core-s5-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("history.db")
-}
 
 fn entry(session: &str, command: &str, exit_code: Option<i32>) -> NewHistoryEntry {
     NewHistoryEntry {
@@ -35,7 +21,7 @@ fn entry(session: &str, command: &str, exit_code: Option<i32>) -> NewHistoryEntr
 /// 语义：`recent` 返回最近 N 条、最新在前。
 #[test]
 fn s5_recent_history_returns_latest_first_with_ts_and_exit_code() {
-    let store = HistoryStore::open(&temp_db("main")).expect("open");
+    let store = HistoryStore::open(&common::temp_dir("s5-main").join("history.db")).expect("open");
 
     let id1 = store
         .record(&entry("tab-1", "Get-ChildItem", Some(0)))
@@ -71,7 +57,7 @@ fn s5_recent_history_returns_latest_first_with_ts_and_exit_code() {
 /// 补充：按标签页会话过滤查询（设计：历史按标签页会话组织）。
 #[test]
 fn s5_recent_history_filters_by_session() {
-    let store = HistoryStore::open(&temp_db("session")).expect("open");
+    let store = HistoryStore::open(&common::temp_dir("s5-session").join("history.db")).expect("open");
 
     store.record(&entry("tab-1", "Get-Location", Some(0))).unwrap();
     store.record(&entry("tab-2", "Get-Process", Some(0))).unwrap();
@@ -93,7 +79,7 @@ fn s5_recent_history_filters_by_session() {
 /// 补充：source 与 status 往返存储（S8/S11 依赖的列）。
 #[test]
 fn s5_source_and_status_roundtrip() {
-    let store = HistoryStore::open(&temp_db("roundtrip")).expect("open");
+    let store = HistoryStore::open(&common::temp_dir("s5-roundtrip").join("history.db")).expect("open");
 
     store
         .record(&NewHistoryEntry {
@@ -131,7 +117,7 @@ use win_ps_core::run_signature_probe;
 #[tokio::test]
 async fn s13_internal_probe_skips_history_and_updates_cache() {
     let shell = resolve_shell_from_env().expect("shell must resolve");
-    let store = HistoryStore::open(&temp_db("s13")).expect("open");
+    let store = HistoryStore::open(&common::temp_dir("s5-s13").join("history.db")).expect("open");
     assert!(store.recent(None, 100).expect("recent").is_empty());
 
     // 内部执行一次签名查询探测：无确认参数、直接执行
@@ -159,7 +145,7 @@ async fn s13_internal_probe_skips_history_and_updates_cache() {
 #[tokio::test]
 async fn s13_rejects_invalid_probe_names_without_side_effects() {
     let shell = resolve_shell_from_env().expect("shell must resolve");
-    let store = HistoryStore::open(&temp_db("s13bad")).expect("open");
+    let store = HistoryStore::open(&common::temp_dir("s5-s13bad").join("history.db")).expect("open");
 
     for bad in ["Get-Ch*ld", "x'; Remove-Item -Recurse -Force 'y", "cmd$(calc)"] {
         let result = run_signature_probe(shell.path.clone(), bad, &store).await;
@@ -174,7 +160,7 @@ async fn s13_rejects_invalid_probe_names_without_side_effects() {
 #[tokio::test]
 async fn s13_probe_missing_command_fails_without_cache_write() {
     let shell = resolve_shell_from_env().expect("shell must resolve");
-    let store = HistoryStore::open(&temp_db("s13miss")).expect("open");
+    let store = HistoryStore::open(&common::temp_dir("s5-s13miss").join("history.db")).expect("open");
 
     let result = run_signature_probe(shell.path, "Definitely-Not-A-Real-Cmdlet-Xyz", &store).await;
     assert!(result.is_err(), "missing command must fail");
@@ -192,7 +178,7 @@ async fn s13_probe_missing_command_fails_without_cache_write() {
 /// 清空后新写入按清空后的历史保留；签名缓存不受清空影响。
 #[test]
 fn s12_clear_all_wipes_every_session_but_keeps_signature_cache() {
-    let store = HistoryStore::open(&temp_db("s12")).expect("open");
+    let store = HistoryStore::open(&common::temp_dir("s5-s12").join("history.db")).expect("open");
 
     store.record(&entry("tab-1", "Get-Location", Some(0))).unwrap();
     store.record(&entry("tab-1", "Get-Date", Some(0))).unwrap();

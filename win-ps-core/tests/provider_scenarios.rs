@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use win_ps_core::ai::{ChatMessage, ChatOptions, ClaudeProvider, OpenAiProvider, Provider};
+use win_ps_core::ai::{
+    AiError, ChatMessage, ChatOptions, ClaudeProvider, OpenAiProvider, Provider,
+    RequestFailureKind,
+};
 
 /// 起一个本地 SSE 服务器：读完整请求（头+体），按段写出响应后关闭连接。
 /// 返回 (base_url, 任务句柄 → (请求头文本, 请求体文本))。
@@ -164,6 +167,71 @@ async fn s2_claude_stream_returns_incremental_deltas() {
     assert!(body.contains("\"system\":\"你是 PowerShell 命令助手\""), "system 字段：{body}");
     assert!(!body.contains("\"role\":\"system\""), "system 不得混入 messages：{body}");
     assert!(body.contains("\"max_tokens\":1024"), "Claude 必填 max_tokens：{body}");
+}
+
+/// S2 THEN（请求阶段整体超时）：服务端 TCP 可连、收下请求但不写响应头且保持连接，
+/// provider 必须在 `request_timeout` 后按请求阶段超时失败（可重试、可回落），
+/// 而不是永远挂起。
+async fn assert_request_timeout<F>(provider: &F, model: &str)
+where
+    F: Provider,
+{
+    let messages = vec![ChatMessage::user("问一句")];
+    let options = ChatOptions {
+        model: model.into(),
+        request_timeout: Duration::from_millis(300),
+        ..Default::default()
+    };
+
+    let mut deltas: Vec<String> = Vec::new();
+    let err = provider
+        .chat_stream(&messages, &options, &mut |d| deltas.push(d.to_string()))
+        .await
+        .expect_err("服务端不回响应头时必须超时失败");
+    assert!(
+        matches!(
+            &err,
+            AiError::RequestFailed {
+                kind: RequestFailureKind::Timeout,
+                ..
+            }
+        ),
+        "必须是请求阶段 Timeout：{err:?}"
+    );
+    assert!(deltas.is_empty(), "尚未产生任何内容：{deltas:?}");
+    assert!(err.is_retryable(), "请求阶段超时必须可重试：{err:?}");
+    assert!(err.fallback_eligible(), "请求阶段超时必须可回落：{err:?}");
+}
+
+/// 起一个只收不答的本地服务器：accept 后只读请求、不写响应，连接保持打开。
+/// 返回 (base_url, 任务句柄)。
+async fn spawn_silent_server() -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let mut buf = vec![0u8; 8192];
+        // 只读请求、不写响应；之后永远挂起，连接保持打开
+        let _ = stream.read(&mut buf).await;
+        std::future::pending::<()>().await;
+    });
+    (format!("http://{addr}"), handle)
+}
+
+#[tokio::test]
+async fn s2_openai_request_timeout_when_server_never_sends_headers() {
+    let (base, server) = spawn_silent_server().await;
+    let provider = OpenAiProvider::new(format!("{base}/v1"), "sk-test").expect("provider");
+    assert_request_timeout(&provider, "deepseek-chat").await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn s2_claude_request_timeout_when_server_never_sends_headers() {
+    let (base, server) = spawn_silent_server().await;
+    let provider = ClaudeProvider::new(base, "sk-claude-test").expect("provider");
+    assert_request_timeout(&provider, "claude-sonnet-4-20250514").await;
+    server.abort();
 }
 
 /// 取一个空闲端口（目标站点只占位，不监听：HTTP 代理收到的是绝对 URI 请求）。

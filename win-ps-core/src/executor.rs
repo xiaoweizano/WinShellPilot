@@ -19,6 +19,7 @@ use tokio::sync::{mpsc, Mutex};
 use crate::encoding::{decode_output, UTF8_FORCE_PREFIX};
 use crate::error::{CoreError, Result};
 use crate::probe::{try_capture_line, SharedCapture};
+use crate::shell::ShellExecutable;
 
 /// 事件通道缓冲上限：满时 reader 暂停，消费侧不受影响。
 const EVENT_BUFFER: usize = 256;
@@ -56,6 +57,17 @@ pub struct ExecutionResult {
     /// 是否被中止（design：被中止的命令标注为已中止）。
     pub aborted: bool,
     pub duration: Duration,
+}
+
+/// 从完整结果取出结束元数据（收尾层不必手工拆开重组三字段）。
+impl From<&ExecutionResult> for ExecutionMeta {
+    fn from(result: &ExecutionResult) -> Self {
+        Self {
+            exit_code: result.exit_code,
+            aborted: result.aborted,
+            duration: result.duration,
+        }
+    }
 }
 
 /// 一次 spawn 的全部输入。
@@ -179,7 +191,7 @@ pub async fn spawn_execution(spec: SpawnSpec) -> Result<ExecutionHandle> {
         Some(_) => command_text.push_str(&crate::probe::append_probe(&spec.command)),
         None => command_text.push_str(&spec.command),
     }
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
+    cmd.args(ShellExecutable::base_args())
         .arg(&command_text)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

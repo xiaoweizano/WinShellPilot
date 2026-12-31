@@ -135,7 +135,8 @@ fn head_token(segment: &str) -> Option<String> {
     }
 }
 
-/// 归一化头命令：小写、剥路径取文件名、剥模块限定、别名展开。
+/// 归一化头命令：小写、剥路径取文件名、去扩展名、别名展开。
+/// 路径剥离取末段，已同时覆盖 `Module\Command` 形式（取 `Command`）。
 fn normalize_head(head: &str) -> String {
     let mut name = head.to_ascii_lowercase();
     // 路径：取末段并去扩展名
@@ -151,10 +152,6 @@ fn normalize_head(head: &str) -> String {
         name = stem.to_string();
     } else if let Some(stem) = name.strip_suffix(".cmd") {
         name = stem.to_string();
-    }
-    // 模块限定 Module\Command → Command
-    if let Some((_, cmd)) = name.rsplit_once('\\') {
-        name = cmd.to_string();
     }
     let resolved = ALIAS
         .iter()

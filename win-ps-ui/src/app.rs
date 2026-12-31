@@ -179,6 +179,12 @@ pub fn build(controller: Arc<Controller>) -> Result<AppWindow, slint::PlatformEr
             controller.settings_proxy_changed(&text);
         });
     }
+    {
+        let controller = Arc::clone(&controller);
+        app.on_settings_base_url_edited(move |text| {
+            controller.settings_base_url_changed(&text);
+        });
+    }
     // 设置页（ui-setup：S2–S4）
     {
         let controller = Arc::clone(&controller);
@@ -254,6 +260,7 @@ fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
     app.set_key_input(form.key_input.clone().into());
     app.set_model_input(form.model.clone().into());
     app.set_proxy_input(form.proxy.clone().into());
+    app.set_base_url_input(form.base_url.clone().into());
     app.set_key_status(view.key_status.label().into());
     app.set_settings_feedback(view.feedback.clone().into());
     app.set_settings_visible(view.visible);
@@ -263,7 +270,8 @@ fn refresh_setup(app: &AppWindow, controller: &Arc<Controller>) {
     app.set_connection_passed(view.connection.passed());
     // 主界面本地模式标注与配置入口（S3）
     app.set_local_mode_visible(controller.local_mode());
-    app.set_local_mode_hint(crate::setup::LOCAL_MODE_HINT.into());
+    // 提示文案按状态区分：未配置/不可用 vs 已配置但请求失败回落（P3）
+    app.set_local_mode_hint(controller.local_mode_hint().into());
     // 清空历史二次确认框（S4）
     app.set_clear_history_confirm_visible(view.clear_confirm);
     app.set_clear_history_confirm_title(crate::setup::CLEAR_HISTORY_CONFIRM_TITLE.into());
@@ -406,6 +414,12 @@ pub fn refresh(app: &AppWindow, controller: &Arc<Controller>) {
     app.set_command_mode(matches!(controller.mode(), InputMode::Command));
     app.set_input_text(controller.input_text().into());
     app.set_generating_hint(if tab.generating { "AI 生成中…".into() } else { String::new().into() });
+    // 界面提示（AI 生成未命中/解析失败、执行失败等可见反馈；空串不显示）
+    app.set_notice(tab.notice.clone().unwrap_or_default().into());
+    // key 无效回落提示附可点击的「去设置」入口（proposal：key 无效，去设置）
+    app.set_notice_settings_visible(
+        tab.notice.as_deref() == Some(crate::setup::AUTH_INVALID_NOTICE),
+    );
     // 智能提示弹层（命令模式且候选非空时可见）
     let suggestions = controller.active_suggestions();
     app.set_suggestions_visible(

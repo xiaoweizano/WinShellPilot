@@ -1,5 +1,5 @@
 //! 集成测试共享夹具（tests/common）：脚本化 mock provider、mock 网关装配、
-//! 临时目录。统一维护，避免随 provider 场景增长继续分叉。
+//! 临时目录、系统 PowerShell 5.1 路径。统一维护，避免随 provider 场景增长继续分叉。
 
 #![allow(dead_code)] // 各测试 crate 只用到本模块项的子集
 
@@ -87,4 +87,10 @@ pub fn temp_dir(tag: &str) -> PathBuf {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+/// 系统自带的 Windows PowerShell 5.1 可执行文件（测试用；复用内核定位逻辑，
+/// 测试不再各自拼 System32 路径）。缺失直接 panic。
+pub fn system_powershell() -> PathBuf {
+    win_ps_core::shell::system_powershell().expect("system powershell.exe missing")
 }

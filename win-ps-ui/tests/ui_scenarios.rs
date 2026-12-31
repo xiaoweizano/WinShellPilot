@@ -175,6 +175,9 @@ async fn s3_suggestions_debounce_collapses_rapid_input() {
 
 /// S3 补充（生产数据源）：CoreSuggestSource 对命令名前缀返回真实签名候选
 ///（命令名 + 中文说明 + 参数提示，经 Get-Command/Get-Help 动态查询）。
+///
+/// 签名候选只读缓存（毫秒级，不启动 PowerShell）；缓存无命中时后台启动一次
+/// 探测，因此测试循环重调 candidates 等探测写回缓存（每 200ms，最多约 30 秒）。
 #[tokio::test]
 async fn s3_core_source_signature_candidates() {
     use win_ps_ui::{CoreSuggestSource, SuggestSource};
@@ -189,11 +192,19 @@ async fn s3_core_source_signature_candidates() {
         shell_path: shell.path,
     };
 
-    let candidates = source.candidates("Get-Proc").await;
-    let hit = candidates
-        .iter()
-        .find(|item| item.text == "Get-Process")
-        .expect("Get-Proc 前缀应命中 Get-Process 签名候选");
+    // 首次查询不等待探测（毫秒级返回）；探测写回缓存后重查才出现签名候选
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let hit = loop {
+        let candidates = source.candidates("Get-Proc").await;
+        if let Some(found) = candidates.into_iter().find(|item| item.text == "Get-Process") {
+            break Some(found);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            break None;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    .expect("Get-Proc 前缀应命中 Get-Process 签名候选（后台探测后从缓存补齐）");
     assert!(
         hit.description.contains("进程"),
         "签名候选须带中文说明（常用命令本地映射）：{hit:?}"
@@ -1040,5 +1051,132 @@ async fn bridge_confirmation_gates_execution() {
             .iter()
             .any(|entry| entry.command.contains("exit 7")),
         "确认后的命令应已执行并写入历史"
+    );
+}
+
+/// P2（失败分支界面反馈）：未配置 key 且速查库未命中 → 不建卡片，但给出
+/// 用户可见提示（控制器 notice 与界面属性一致，不是静默返回）。
+///（需求文本不含任何速查库关键词。）
+#[tokio::test]
+async fn s1_local_miss_sets_notice_without_card() {
+    let fx = common::make_setup_controller(vec![], true);
+    let controller = &fx.controller;
+    assert!(controller.local_mode(), "未配置 key → 本地模式");
+
+    controller.submit_ai_request("请帮我写一首诗");
+    wait_for(Duration::from_secs(10), || {
+        controller.active_tab().and_then(|t| t.notice).is_some()
+    })
+    .await;
+    let tab = controller.active_tab().unwrap();
+    assert!(tab.cards.is_empty(), "速查库未命中不应建卡片：{:?}", tab.cards);
+    assert!(!tab.generating, "提示出现后生成指示应收起");
+    let notice = tab.notice.clone().unwrap();
+    assert!(
+        notice.contains("未找到匹配的本地速查条目"),
+        "提示文案应说明速查库未命中：{notice}"
+    );
+
+    // 绑定层：提示文本同步到窗口属性
+    let app = common::build_app(controller);
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(app.get_notice(), notice, "界面应展示同一条提示文本");
+}
+
+/// P2（失败分支界面反馈）：AI 结构化解析两次失败 → 无卡片，但有可见提示；
+/// 新一轮请求开始时清掉旧提示。
+#[tokio::test]
+async fn s1_parse_failure_sets_notice_and_next_request_clears_it() {
+    let (controller, _mock) = make_controller(vec![
+        Ok(vec!["这不是 JSON".to_string()]),
+        Ok(vec!["这也不是 JSON".to_string()]),
+        Ok(vec![GOOD_JSON.to_string()]),
+    ]);
+
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    wait_for(Duration::from_secs(10), || {
+        controller.active_tab().and_then(|t| t.notice).is_some()
+    })
+    .await;
+    let tab = controller.active_tab().unwrap();
+    assert!(tab.cards.is_empty(), "解析失败不应建卡片");
+    let notice = tab.notice.clone().unwrap();
+    assert!(
+        notice.contains("AI 回复无法解析（已重试一次）"),
+        "提示文案应说明解析失败：{notice}"
+    );
+
+    // 新一轮请求：旧提示清掉，成功后得到卡片
+    controller.submit_ai_request("查一下 80 端口被谁占用");
+    wait_for(Duration::from_secs(10), || {
+        controller
+            .active_tab()
+            .map(|t| !t.cards.is_empty() && t.notice.is_none())
+            .unwrap_or(false)
+    })
+    .await;
+    let tab = controller.active_tab().unwrap();
+    assert_eq!(tab.cards.len(), 1, "成功后得到命令卡片");
+    assert_eq!(tab.cards[0].command, "netstat -ano | findstr :80");
+}
+
+/// P2（失败分支界面反馈）：执行入口错误（空命令）也给出可见提示，不静默。
+#[tokio::test]
+async fn s2_execute_entry_error_sets_notice() {
+    let (controller, _mock) = make_controller(vec![]);
+
+    controller.execute_command("   ", CommandSource::User, true, None);
+    wait_for(Duration::from_secs(10), || {
+        controller.active_tab().and_then(|t| t.notice).is_some()
+    })
+    .await;
+    let tab = controller.active_tab().unwrap();
+    let notice = tab.notice.clone().unwrap();
+    assert!(notice.starts_with("执行失败："), "提示文案：{notice}");
+    assert!(tab.cards.is_empty());
+    assert_eq!(tab.output_phase, OutputPhase::Idle, "入口错误不改变输出区状态");
+}
+
+
+/// P2（proposal：「key 无效仍在使用 AI 时：卡片区域给出「key 无效，去设置」
+/// 的明确提示」）：mock 返回认证失败（401/403）→ 回落本地卡片的同时在卡片
+/// 区域给出「key 无效，去设置」提示，并附可点击的「去设置」入口。
+#[tokio::test]
+async fn s1_auth_failure_sets_key_invalid_notice_with_settings_entry() {
+    let (controller, _mock) = make_controller(vec![Err(AiError::RequestFailed {
+        kind: RequestFailureKind::Auth,
+        message: "HTTP 401".into(),
+    })]);
+
+    controller.submit_ai_request("查一下端口占用");
+    wait_cards(&controller).await;
+
+    let tab = controller.active_tab().unwrap();
+    assert!(tab.cards[0].local_mode, "仍回落本地模式卡片");
+    let notice = tab.notice.clone().expect("key 无效应在卡片区域给出明确提示");
+    assert!(notice.contains("key 无效"), "提示应含「key 无效」：{notice}");
+    assert!(notice.contains("去设置"), "提示应指向设置：{notice}");
+    assert_eq!(
+        notice,
+        win_ps_ui::setup::AUTH_INVALID_NOTICE,
+        "提示文案来自文案常量"
+    );
+
+    // 绑定层：提示文本同步到窗口属性，并露出可点击的「去设置」入口
+    let app = common::build_app(&controller);
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(app.get_notice(), notice, "界面应展示同一条提示文本");
+    assert!(app.get_notice_settings_visible(), "key 无效提示附「去设置」入口");
+    let entry = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "AppWindow::notice-settings-button",
+    )
+    .next()
+    .expect("应有「去设置」入口");
+    assert_eq!(entry.accessible_label().as_deref(), Some("去设置"));
+    entry.mock_single_click(slint::platform::PointerEventButton::Left);
+    assert!(
+        controller.settings_view().visible,
+        "点提示里的「去设置」应进入设置页"
     );
 }

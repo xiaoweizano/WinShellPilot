@@ -1,6 +1,8 @@
 //! safety-gate 场景测试：S9（危险类别分级）、S10（fail-safe 与复合命令）。
 //! 2.2/2.3 完成后 S6/S7/S8/S14 也在本文件。
 
+mod common;
+
 use win_ps_core::classify::{classify, consequence_template};
 use win_ps_core::RiskLevel;
 
@@ -68,16 +70,7 @@ use win_ps_core::resolve_shell_from_env;
 
 fn test_engine(tag: &str) -> Arc<CoreEngine> {
     let shell = resolve_shell_from_env().expect("shell must resolve");
-    let dir = std::env::temp_dir().join(format!(
-        "win-ps-core-gate-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::temp_dir(&format!("gate-{tag}"));
     let store = HistoryStore::open(&dir.join("history.db")).expect("open history");
     Arc::new(CoreEngine::new(shell, Arc::new(store)))
 }
@@ -92,17 +85,7 @@ fn request(session: &str, command: String, source: CommandSource, confirmed: boo
 }
 
 fn make_target(tag: &str) -> std::path::PathBuf {
-    let target = std::env::temp_dir().join(format!(
-        "win-ps-core-s6-target-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&target).unwrap();
-    target
+    common::temp_dir(&format!("s6-target-{tag}"))
 }
 
 /// S6 THEN：危险命令未经确认不执行且目标目录仍存在；确认后执行并返回退出码。

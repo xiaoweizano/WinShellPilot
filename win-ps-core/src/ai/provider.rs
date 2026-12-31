@@ -70,6 +70,11 @@ pub struct ChatOptions {
     pub model: String,
     pub temperature: Option<f64>,
     pub max_tokens: Option<u32>,
+    /// 请求阶段超时——发出请求到收到响应头的最长等待。
+    ///
+    /// 服务端 TCP 可连但不回响应头时（挂起不应答），超过该等待即按请求阶段超时
+    /// 失败（可重试、可回落）。
+    pub request_timeout: Duration,
     /// 流式空闲超时：相邻数据块之间的最长等待；超时按断流/请求失败处理。
     pub idle_timeout: Duration,
 }
@@ -80,6 +85,7 @@ impl Default for ChatOptions {
             model: String::new(),
             temperature: None,
             max_tokens: None,
+            request_timeout: Duration::from_secs(60),
             idle_timeout: Duration::from_secs(60),
         }
     }

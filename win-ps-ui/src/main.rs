@@ -40,6 +40,7 @@ fn main() {
                     model: String::new(),
                     proxy: None,
                     api_key: None,
+                    base_url: None,
                 },
             )
             .expect("空配置网关构造必成功")

@@ -309,3 +309,75 @@ async fn ui_interrupted_diagnosis_shows_retry_entry() {
         "重试成功后重试入口应收起"
     );
 }
+
+/// P3：S11 诊断区「AI 诊断不可用（可在设置中检查 API 配置）」旁有可点击的
+/// 「去设置」入口，点它进入设置页；其他诊断类型不显示该入口。
+#[tokio::test]
+async fn ui_unavailable_diagnosis_has_settings_entry() {
+    use win_ps_core::ai::{AiError, RequestFailureKind};
+    use win_ps_core::history::CommandSource;
+    use win_ps_ui::app::DiagnosisKind;
+
+    let (controller, _mock) = common::make_controller(vec![Err(AiError::RequestFailed {
+        kind: RequestFailureKind::Auth,
+        message: "认证失败".into(),
+    })]);
+    let app = build(&controller);
+    controller.execute_command("exit 7", CommandSource::User, true, None);
+    let diagnosis = common::wait_diagnosis(&controller).await;
+    assert!(diagnosis.unavailable);
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(
+        app.get_diagnosis_kind(),
+        DiagnosisKind::Unavailable,
+        "诊断应呈现为 AI 诊断不可用"
+    );
+
+    // AI 诊断不可用：诊断区有可点击的「去设置」入口
+    let entry = ElementHandle::find_by_element_id(&app, "AppWindow::diagnosis-settings-button")
+        .next()
+        .expect("AI 诊断不可用时应有「去设置」入口");
+    assert_eq!(entry.accessible_label().as_deref(), Some("去设置"));
+    entry.mock_single_click(PointerEventButton::Left);
+    win_ps_ui::app::refresh(&app, &controller);
+    assert!(controller.settings_view().visible, "点「去设置」应进入设置页");
+    assert!(app.get_settings_visible(), "设置页可见");
+}
+
+/// P3：本地模式提示（未配置 key）：用未配置文案（默认没配 key 时的说明）。
+///（无事件循环测试后端每线程只能初始化一次，所以与回落用例拆成两个测试。）
+#[tokio::test]
+async fn ui_local_mode_hint_for_unconfigured() {
+    use win_ps_ui::setup::LOCAL_MODE_HINT;
+
+    let fx = common::make_setup_controller(vec![], true);
+    let controller = &fx.controller;
+    let app = build(controller);
+    win_ps_ui::app::refresh(&app, controller);
+    assert!(controller.local_mode(), "未配置 key → 本地模式");
+    assert_eq!(controller.local_mode_hint(), LOCAL_MODE_HINT);
+    assert_eq!(app.get_local_mode_hint(), LOCAL_MODE_HINT);
+}
+
+/// P3：本地模式提示（已配置 key 但请求失败回落）：用回落文案（不再说
+/// 「去设置里配置后即可启用 AI」）。
+#[tokio::test]
+async fn ui_local_mode_hint_for_fallback() {
+    use win_ps_core::ai::{AiError, RequestFailureKind};
+    use win_ps_ui::setup::LOCAL_FALLBACK_HINT;
+
+    let (controller, _mock) = common::make_controller(vec![Err(AiError::RequestFailed {
+        kind: RequestFailureKind::Auth,
+        message: "认证失败".into(),
+    })]);
+    let app = build(&controller);
+    controller.submit_ai_request("查一下端口占用");
+    common::wait_for(std::time::Duration::from_secs(10), || controller.local_mode()).await;
+    assert_eq!(
+        controller.local_mode_hint(),
+        LOCAL_FALLBACK_HINT,
+        "已配置但回落 → 回落文案"
+    );
+    win_ps_ui::app::refresh(&app, &controller);
+    assert_eq!(app.get_local_mode_hint(), LOCAL_FALLBACK_HINT);
+}

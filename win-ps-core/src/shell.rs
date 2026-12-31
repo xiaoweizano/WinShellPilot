@@ -38,9 +38,10 @@ pub struct ShellExecutable {
 }
 
 impl ShellExecutable {
-    /// 进程启动参数（design 决定 C1：`-NoProfile -NonInteractive`）。
-    pub fn base_args(&self) -> [&'static str; 2] {
-        ["-NoProfile", "-NonInteractive"]
+    /// 命令执行的启动参数前缀（design 决定 C1：`-NoProfile -NonInteractive -Command`，
+    /// 后接要执行的脚本文本）。启动验证与执行管线共用这一处定义。
+    pub fn base_args() -> [&'static str; 3] {
+        ["-NoProfile", "-NonInteractive", "-Command"]
     }
 }
 
@@ -73,7 +74,8 @@ pub fn path_dirs() -> Vec<PathBuf> {
 }
 
 /// 系统自带的 Windows PowerShell 5.1 位置（PATH 之外的最后兜底）。
-fn system_powershell() -> Option<PathBuf> {
+/// 测试夹具（tests/common）也复用这一处，避免重复拼 System32 路径。
+pub fn system_powershell() -> Option<PathBuf> {
     let root = std::env::var_os("SystemRoot")?;
     let path = PathBuf::from(root).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
     path.is_file().then_some(path)
@@ -88,7 +90,7 @@ fn find_exe(exe: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
 /// 启动验证：能执行并返回真实版本号才算可用。
 fn verify_shell(exe: &Path, edition: ShellEdition) -> Result<ShellExecutable> {
     let mut child = Command::new(exe)
-        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .args(ShellExecutable::base_args())
         .arg("$PSVersionTable.PSVersion.ToString()")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

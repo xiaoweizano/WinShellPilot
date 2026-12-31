@@ -192,6 +192,32 @@ impl HistoryStore {
         }
     }
 
+    /// 按命令名前缀读签名缓存的探测输出（提示候选毫秒级查询用，不触发探测）。
+    ///
+    /// 前缀里的 LIKE 通配字符（`%`、`_`）与转义符（`\`）先转义再拼 `prefix%`
+    /// （`ESCAPE '\'`），避免命令名前缀被当成通配模式；结果按命令名排序，
+    /// 最多 `limit` 条。
+    pub fn signature_outputs_with_prefix(&self, prefix: &str, limit: usize) -> Result<Vec<String>> {
+        let escaped = prefix
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("{escaped}%");
+        let limit = i64::try_from(limit.max(1)).unwrap_or(i64::MAX);
+        let conn = self.conn.lock().expect("history lock");
+        let mut stmt = conn.prepare(
+            "SELECT output FROM signature_cache WHERE name LIKE ?1 ESCAPE '\\' ORDER BY name LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(rusqlite::params![pattern, limit], |row| {
+            row.get::<_, String>(0)
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
     /// 查询最近记录（最新在前）。
     ///
     /// `session_id` 为 `Some` 时只查该标签页会话；`None` 查全库。

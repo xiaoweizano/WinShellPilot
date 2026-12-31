@@ -714,3 +714,141 @@ async fn s4_clear_history_requires_confirmation_and_clears_all_tabs() {
         win_ps_ui::setup::CLEAR_HISTORY_DONE_FEEDBACK
     );
 }
+
+/// 安全 P2（规范 docs/knowledge/architecture.md:7：key 不在界面层长期驻留或
+/// 缓存）：在设置页输入 key 后不保存、点「返回主界面」→ 控制器表单与窗口属性
+/// 都不再持有 key 明文（不落盘、不展示）。
+#[tokio::test]
+async fn settings_close_without_save_clears_key_input() {
+    let fx = make_setup_controller(vec![], true);
+    let controller = &fx.controller;
+    let app = build_app(controller);
+
+    // 打开设置页、输入 key（未保存）
+    controller.open_settings();
+    app.invoke_settings_key_edited("sk-unsaved-secret-key".into());
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(
+        controller.settings_view().form.key_input,
+        "sk-unsaved-secret-key",
+        "输入中（待保存）的 key 在表单里"
+    );
+    assert_eq!(app.get_key_input(), "sk-unsaved-secret-key");
+
+    // 不保存直接「返回主界面」：界面层不得再持有 key 明文
+    click_id(&app, "AppWindow::close-settings-button");
+    assert!(!controller.settings_view().visible, "返回主界面后设置页收起");
+    assert_eq!(
+        controller.settings_view().form.key_input,
+        "",
+        "关闭设置页后界面层不得保留 key 明文"
+    );
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(app.get_key_input(), "", "窗口 key 输入属性也清空");
+    assert!(!fx.key_path.exists(), "未保存不得写 key 文件");
+}
+
+/// 安全 P2：引导配置页输入 key 后点「先不配置，直接使用」→ 表单里的 key 明文
+/// 清空（跳过引导也要把未保存的 key 从界面层清掉）。
+#[tokio::test]
+async fn onboarding_skip_clears_unsaved_key_input() {
+    let fx = make_setup_controller(vec![], false);
+    let controller = &fx.controller;
+    let app = build_app(controller);
+
+    click_id(&app, "AppWindow::onboarding-configure-button");
+    win_ps_ui::app::refresh(&app, controller);
+    controller.settings_key_changed("sk-onboarding-unsaved");
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(
+        controller.settings_view().form.key_input,
+        "sk-onboarding-unsaved"
+    );
+
+    controller.onboarding_skip();
+    assert!(!controller.onboarding().visible, "跳过引导进入主界面");
+    assert_eq!(
+        controller.settings_view().form.key_input,
+        "",
+        "跳过引导后界面层不得保留 key 明文"
+    );
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(app.get_key_input(), "", "窗口 key 输入属性也清空");
+    assert!(!fx.key_path.exists(), "跳过引导不保存 key");
+}
+
+/// S2（design 决定的 provider 预设列表含「OpenAI 兼容（自定义 base URL）」）：
+/// 预设可选、填自定义 base URL 与模型名后保存 → 设置文件读回 base_url；重新
+/// 打开设置页回显 base URL；空串存 None（该预设没填 base URL 视为未配置）。
+#[tokio::test]
+async fn s2_openai_compatible_custom_base_url_saves_and_reads_back() {
+    let fx = make_setup_controller(vec![], true);
+    let controller = &fx.controller;
+    let app = build_app(controller);
+    win_ps_ui::app::refresh(&app, controller);
+
+    // provider 预设列表含「OpenAI 兼容（自定义 base URL）」
+    let providers = app.get_providers();
+    let labels: Vec<String> = (0..providers.row_count())
+        .filter_map(|i| providers.row_data(i).map(|p| p.label.to_string()))
+        .collect();
+    assert!(
+        labels.iter().any(|l| l == "OpenAI 兼容（自定义 base URL）"),
+        "provider 预设应含 OpenAI 兼容自定义：{labels:?}"
+    );
+
+    // 进入设置页，选「OpenAI 兼容（自定义 base URL）」，填 base URL、模型名与 key
+    click_id(&app, "AppWindow::settings-entry-button");
+    win_ps_ui::app::refresh(&app, controller);
+    app.invoke_settings_select_provider("openai-compatible".into());
+    app.invoke_settings_base_url_edited("https://my-proxy.example.com/v1".into());
+    app.invoke_settings_model_edited("my-model".into());
+    app.invoke_settings_key_edited("sk-custom-compatible-key".into());
+    win_ps_ui::app::refresh(&app, controller);
+    assert_eq!(
+        app.get_base_url_input(),
+        "https://my-proxy.example.com/v1",
+        "Base URL 输入写回界面属性"
+    );
+    assert_eq!(app.get_selected_provider_label(), "OpenAI 兼容（自定义 base URL）");
+    assert_eq!(app.get_key_status(), "未配置", "保存前尚未配置 key");
+
+    // 点「保存」：base URL 写入设置文件，key 加密保存，界面不保留副本
+    click_id(&app, "AiConfigPanel::primary-button");
+    win_ps_ui::app::refresh(&app, controller);
+    let settings = SettingsStore::open(&fx.settings_path).load().unwrap();
+    assert_eq!(settings.provider.as_deref(), Some("openai-compatible"));
+    assert_eq!(settings.model.as_deref(), Some("my-model"));
+    assert_eq!(
+        settings.base_url.as_deref(),
+        Some("https://my-proxy.example.com/v1"),
+        "自定义 base URL 写入设置文件"
+    );
+    assert_eq!(app.get_key_input(), "", "保存后 key 输入框清空");
+    assert_eq!(
+        app.get_key_status(),
+        "已配置",
+        "预设存在 + key 非空 + base URL 非空 → 已配置"
+    );
+    assert!(!controller.local_mode(), "保存后即时生效：AI 可用");
+
+    // 重新打开设置页：回显已保存的 base URL
+    controller.open_settings();
+    assert_eq!(
+        controller.settings_view().form.base_url,
+        "https://my-proxy.example.com/v1",
+        "重新打开设置页回显已保存的 base URL"
+    );
+
+    // 清空 base URL 再保存：空串存 None；自定义预设没填 base URL → 视为未配置
+    controller.settings_base_url_changed("   ");
+    controller.settings_save();
+    let settings = SettingsStore::open(&fx.settings_path).load().unwrap();
+    assert_eq!(settings.base_url, None, "空串存 None");
+    assert_eq!(
+        controller.settings_view().key_status,
+        win_ps_ui::KeyStatus::NotConfigured,
+        "自定义预设没填 base URL → 未配置"
+    );
+    assert!(controller.local_mode(), "没填 base URL → 本地模式");
+}

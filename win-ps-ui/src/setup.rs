@@ -20,6 +20,17 @@ pub const ONBOARDING_SKIP_HINT: &str =
 pub const LOCAL_MODE_HINT: &str =
     "未配置 AI key 或 AI 暂不可用：命令执行、智能提示与本地速查库仍可正常使用，去设置里配置后即可启用 AI。";
 
+/// 主界面本地模式提示（P3）：已配置 key 但 AI 请求失败回落本地时显示（已配置
+/// 用户不应被提示「去设置里配置后即可启用 AI」）。
+pub const LOCAL_FALLBACK_HINT: &str =
+    "AI 暂不可用：已回落本地模式，命令执行、智能提示与本地速查库仍可正常使用；可去设置里检查 AI 配置。";
+
+/// 卡片区域提示（proposal：“key 无效仍在使用 AI 时，卡片区域给出「key 无效，
+/// 去设置」的明确提示”）：AI 回落本地且失败类别为认证失败（401/403）时
+/// 显示在主界面卡片区域（带可点击的「去设置」入口）。
+pub const AUTH_INVALID_NOTICE: &str =
+    "key 无效，去设置：AI 认证失败（401/403）已回落本地模式，请在设置里检查或重新填写 API key。";
+
 /// 清空历史确认框文案：写明只清命令历史、不可恢复（S4）。
 pub const CLEAR_HISTORY_CONFIRM_TITLE: &str = "确认清空命令历史";
 pub const CLEAR_HISTORY_CONFIRM_TEXT: &str =
@@ -77,12 +88,15 @@ pub fn default_provider_id() -> String {
 pub struct AiConfigForm {
     /// 选中的 provider 预设 id。
     pub provider: String,
-    /// key 输入框内容（掩码显示；保存后立即清空，界面不保留副本）。
+    /// key 输入框内容（掩码显示；保存/关闭设置页后立即清空，界面不保留副本）。
     pub key_input: String,
     /// 模型名（空 = 用预设默认模型）。
     pub model: String,
     /// 代理地址（空 = 直连）。
     pub proxy: String,
+    /// 自定义 base URL（仅「OpenAI 兼容（自定义 base URL）」预设用；
+    /// 空 = 用预设自带 base URL）。
+    pub base_url: String,
 }
 
 impl Default for AiConfigForm {
@@ -92,6 +106,7 @@ impl Default for AiConfigForm {
             key_input: String::new(),
             model: String::new(),
             proxy: String::new(),
+            base_url: String::new(),
         }
     }
 }
@@ -122,7 +137,7 @@ pub fn is_known_provider(id: &str) -> bool {
 pub struct SettingsView {
     /// 设置页可见。
     pub visible: bool,
-    /// AI 配置表单（provider、key 输入、模型名、代理）。
+    /// AI 配置表单（provider、key 输入、模型名、代理、自定义 base URL）。
     pub form: AiConfigForm,
     /// 已保存 key 的脱敏状态（已配置 / 未配置）。
     pub key_status: KeyStatus,

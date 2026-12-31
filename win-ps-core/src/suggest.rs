@@ -116,6 +116,32 @@ pub async fn query_prefix_signatures(
     out
 }
 
+/// 缓存前缀签名查询（提示候选毫秒级路径，不启动 PowerShell）：从签名缓存的
+/// `signature_cache` 表读已探测过的命令签名输出（按命令名前缀匹配），解析
+/// JSON（复用 `parse_signature_json`，损坏数据跳过），标记 `from_cache = true`，
+/// 结果按命令名排序。
+///
+/// 未命中的前缀返回空列表；调用方据此决定是否在后台启动一次探测。
+pub fn cached_prefix_signatures(
+    store: &HistoryStore,
+    prefix: &str,
+    limit: usize,
+) -> Vec<SignatureInfo> {
+    let outputs = match store.signature_outputs_with_prefix(prefix, limit) {
+        Ok(outputs) => outputs,
+        Err(_) => return Vec::new(),
+    };
+    let mut out: Vec<SignatureInfo> = Vec::new();
+    for raw in outputs {
+        if let Ok(mut info) = parse_signature_json(&raw) {
+            info.from_cache = true;
+            out.push(info);
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
 /// 解析探测输出的结构化 JSON。
 fn parse_signature_json(raw: &str) -> Result<SignatureInfo> {
     serde_json::from_str(raw.trim())
@@ -248,5 +274,46 @@ mod tests {
         assert!(all.len() >= 10, "git 全部子命令候选：{}", all.len());
         let limit_two = external_tool_candidates("git", 2);
         assert_eq!(limit_two.len(), 2, "limit 生效");
+    }
+
+    /// 缓存前缀签名：按前缀命中、from_cache = true、按命令名排序；损坏的缓存
+    /// 输出跳过；前缀里的 LIKE 通配符按字面量处理。
+    #[test]
+    fn cached_prefix_signatures_reads_cache_by_prefix() {
+        let path = std::env::temp_dir().join(format!(
+            "win-ps-core-suggest-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = HistoryStore::open(&path).expect("history store");
+        let sig = |name: &str| {
+            format!(
+                r#"{{"name":"{name}","kind":"Cmdlet","module":"Microsoft.PowerShell.Management","synopsis":"syn","parameters":[]}}"#
+            )
+        };
+        store.signature_upsert("Get-Process", &sig("Get-Process")).unwrap();
+        store.signature_upsert("Get-ProcName", &sig("Get-ProcName")).unwrap();
+        store.signature_upsert("Get-ChildItem", &sig("Get-ChildItem")).unwrap();
+        store.signature_upsert("Get-Broken", "not json").unwrap();
+
+        let hits = cached_prefix_signatures(&store, "Get-Proc", 8);
+        let names: Vec<&str> = hits.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, vec!["Get-ProcName", "Get-Process"], "按命令名排序");
+        assert!(hits.iter().all(|i| i.from_cache), "缓存命中标记 from_cache");
+
+        // 损坏的缓存输出跳过，不让整个查询失败
+        assert!(cached_prefix_signatures(&store, "Get-Broken", 8).is_empty());
+        // 前缀里的 `_` / `%` 是字面量，不是 LIKE 通配符
+        assert!(cached_prefix_signatures(&store, "Get_Proc", 8).is_empty());
+        assert!(cached_prefix_signatures(&store, "Get-%", 8).is_empty());
+        // limit 生效（按命令名排序后取前 limit 条）
+        let limited = cached_prefix_signatures(&store, "Get-Proc", 1);
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0].name, "Get-ProcName");
+
+        let _ = std::fs::remove_file(&path);
     }
 }

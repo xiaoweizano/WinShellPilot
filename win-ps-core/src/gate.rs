@@ -248,11 +248,7 @@ impl CoreEngine {
             &req.session_id,
             &req.command,
             req.source,
-            Some(ExecutionMeta {
-                exit_code: result.exit_code,
-                aborted: result.aborted,
-                duration: result.duration,
-            }),
+            Some(ExecutionMeta::from(&result)),
             capture,
         );
         Ok(result)
